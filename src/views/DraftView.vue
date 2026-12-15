@@ -31,6 +31,7 @@ const position = ref('')
 const busy = ref(false)
 const error = ref('')
 const copied = ref(false)
+const mobileTab = ref<'pool' | 'mine' | 'history'>('pool')
 let channel: RealtimeChannel | null = null
 
 const teamMap = computed(() => new Map(teams.value.map((t) => [t.id, t])))
@@ -255,9 +256,34 @@ function copyCode() {
 
     <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>
 
+    <!-- 手機版分頁切換（免往下滑） -->
+    <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs lg:hidden">
+      <button
+        class="flex-1 py-2 font-semibold"
+        :class="mobileTab === 'pool' ? 'bg-brand text-white' : 'text-gray-600'"
+        @click="mobileTab = 'pool'"
+      >
+        待選球員
+      </button>
+      <button
+        class="flex-1 border-x border-gray-200 py-2 font-semibold"
+        :class="mobileTab === 'mine' ? 'bg-brand text-white' : 'text-gray-600'"
+        @click="mobileTab = 'mine'"
+      >
+        我的名單 ({{ myPicks.length }}/{{ leagueInfo?.draft_rounds }})
+      </button>
+      <button
+        class="flex-1 py-2 font-semibold"
+        :class="mobileTab === 'history' ? 'bg-brand text-white' : 'text-gray-600'"
+        @click="mobileTab = 'history'"
+      >
+        紀錄 ({{ picks.length }})
+      </button>
+    </div>
+
     <div class="grid gap-4 lg:grid-cols-3">
       <!-- 左側 2/3：可選球員池 -->
-      <section class="space-y-2 lg:col-span-2">
+      <section class="space-y-2 lg:col-span-2 lg:block" :class="mobileTab === 'pool' ? 'block' : 'hidden'">
         <div class="flex flex-wrap items-center gap-2">
           <input
             v-model="search"
@@ -279,11 +305,11 @@ function copyCode() {
         </div>
 
         <div class="overflow-x-auto rounded border border-gray-300 bg-white">
-          <table class="tbl min-w-[700px]">
+          <table class="tbl min-w-[660px] sm:min-w-[700px]">
             <thead>
               <tr>
-                <th class="sticky left-0 z-10 w-16 text-center">選秀</th>
-                <th class="sticky left-16 z-10 min-w-[180px] text-left">球員</th>
+                <th class="sticky left-0 z-10 w-14 text-center sm:w-16">選秀</th>
+                <th class="sticky left-14 z-10 min-w-[140px] text-left sm:left-16 sm:min-w-[180px]">球員</th>
                 <th v-for="c in CATS" :key="c.key" class="text-right">{{ c.label }}</th>
               </tr>
             </thead>
@@ -298,7 +324,7 @@ function copyCode() {
                     選入
                   </button>
                 </td>
-                <td class="sticky left-16 z-10 bg-inherit"><PlayerCell :player="p" /></td>
+                <td class="sticky left-14 z-10 bg-inherit sm:left-16"><PlayerCell :player="p" /></td>
                 <td v-for="c in CATS" :key="c.key" class="stat">
                   {{ p.gp ? fmtStat(c.key, p[c.key]) : '-' }}
                 </td>
@@ -310,7 +336,7 @@ function copyCode() {
 
       <!-- 右側 1/3：我的名單 & 選秀紀錄 -->
       <aside class="space-y-4">
-        <div class="rounded border border-gray-300 bg-white p-3">
+        <div class="rounded border border-gray-300 bg-white p-3 lg:block" :class="mobileTab === 'mine' ? 'block' : 'hidden'">
           <h2 class="mb-2 text-sm font-bold">我的已選球員 ({{ myPicks.length }}/{{ leagueInfo?.draft_rounds }})</h2>
           <ul v-if="myPicks.length" class="divide-y divide-gray-100 text-xs">
             <li v-for="pk in myPicks" :key="pk.id" class="flex items-center justify-between py-1.5">
@@ -321,7 +347,7 @@ function copyCode() {
           <p v-else class="text-xs text-gray-400">尚未選擇球員</p>
         </div>
 
-        <div class="rounded border border-gray-300 bg-white p-3">
+        <div class="rounded border border-gray-300 bg-white p-3 lg:block" :class="mobileTab === 'history' ? 'block' : 'hidden'">
           <h2 class="mb-2 text-sm font-bold">即時選秀紀錄</h2>
           <ul v-if="picks.length" class="max-h-80 divide-y divide-gray-100 overflow-y-auto text-xs">
             <li v-for="pk in [...picks].reverse()" :key="pk.id" class="flex items-center justify-between gap-2 py-1.5">

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import DatePicker from '@/components/DatePicker.vue'
 import LockIcon from '@/components/LockIcon.vue'
 import PlayerCell from '@/components/PlayerCell.vue'
 import { fmtTime } from '@/lib/dates'
-import { findGame, opponentLabel, slotKey, type SlotDef } from '@/lib/roster'
+import { findGame, isStarterSlot, opponentLabel, slotKey, type SlotDef } from '@/lib/roster'
 import { CATS, fmtStat } from '@/lib/stats'
 import { useLeagueStore } from '@/stores/league'
 import { useRosterStore, type StatMode } from '@/stores/roster'
@@ -12,6 +12,20 @@ import { useRosterStore, type StatMode } from '@/stores/roster'
 const store = useRosterStore()
 const league = useLeagueStore()
 onMounted(() => store.load())
+
+const viewGroup = ref<'all' | 'starters' | 'bench'>('all')
+watch(
+  () => store.selectedId,
+  (id) => {
+    if (id) viewGroup.value = 'all'
+  },
+)
+
+const visibleSlots = computed(() => {
+  if (viewGroup.value === 'starters') return store.slotDefs.filter((s) => isStarterSlot(s.slot))
+  if (viewGroup.value === 'bench') return store.slotDefs.filter((s) => !isStarterSlot(s.slot))
+  return store.slotDefs
+})
 
 const modes: { key: StatMode; label: string }[] = [
   { key: 'season', label: '賽季平均' },
@@ -64,12 +78,26 @@ function gameInfo(def: SlotDef) {
 
     <template v-else>
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h1 class="text-lg font-bold">{{ league.team?.name }}</h1>
+      <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
+        <button
+          v-for="g in [
+            { k: 'all', l: '全部 (15)' },
+            { k: 'starters', l: '先發 (10)' },
+            { k: 'bench', l: '板凳 / IL' },
+          ] as const"
+          :key="g.k"
+          class="px-2.5 py-1 font-medium"
+          :class="viewGroup === g.k ? 'bg-brand text-white' : 'hover:bg-gray-100'"
+          @click="viewGroup = g.k"
+        >
+          {{ g.l }}
+        </button>
+      </div>
       <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
         <button
           v-for="m in modes"
           :key="m.key"
-          class="px-2.5 py-1.5 font-medium"
+          class="px-2 py-1 font-medium sm:px-2.5 sm:py-1.5"
           :class="store.statMode === m.key ? 'bg-nav text-white' : 'hover:bg-gray-100'"
           @click="store.setStatMode(m.key)"
         >
@@ -93,18 +121,18 @@ function gameInfo(def: SlotDef) {
     </p>
 
     <div class="relative overflow-x-auto rounded border border-gray-300 bg-white" :class="{ 'opacity-60': store.loading }">
-      <table class="tbl min-w-[860px]">
+      <table class="tbl min-w-[780px] sm:min-w-[860px]">
         <thead>
           <tr>
-            <th class="sticky left-0 z-10 w-14 text-center">格位</th>
-            <th class="sticky left-14 z-10 min-w-[190px] text-left">球員</th>
+            <th class="sticky left-0 z-10 w-12 text-center sm:w-14">格位</th>
+            <th class="sticky left-12 z-10 min-w-[140px] text-left sm:left-14 sm:min-w-[190px]">球員</th>
             <th class="text-left">對手</th>
             <th v-for="c in CATS" :key="c.key" class="text-right">{{ c.label }}</th>
           </tr>
         </thead>
         <tbody>
-          <template v-for="def in store.slotDefs" :key="def.key">
-            <tr v-if="def.index === 0 && (def.slot === 'BN' || def.slot === 'IL')">
+          <template v-for="def in visibleSlots" :key="def.key">
+            <tr v-if="viewGroup === 'all' && def.index === 0 && (def.slot === 'BN' || def.slot === 'IL')">
               <td colspan="12" class="!bg-gray-50 !py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
                 {{ def.slot === 'BN' ? '板凳 (BN)' : '傷兵名單 (IL)' }}
               </td>
@@ -112,7 +140,7 @@ function gameInfo(def: SlotDef) {
             <tr :class="rowClass(def)">
               <td class="sticky left-0 z-10 text-center" :class="rowClass(def)">
                 <button
-                  class="inline-flex h-7 w-12 items-center justify-center gap-1 rounded border text-xs font-bold"
+                  class="inline-flex h-6 w-11 items-center justify-center gap-0.5 rounded border text-[11px] font-bold sm:h-7 sm:w-12 sm:text-xs"
                   :class="btnClass(def)"
                   :disabled="btnDisabled(def)"
                   :aria-label="`格位 ${def.slot}`"
@@ -126,7 +154,7 @@ function gameInfo(def: SlotDef) {
               </td>
 
               <template v-if="store.rowByKey.get(def.key)">
-                <td class="sticky left-14 z-10" :class="rowClass(def)">
+                <td class="sticky left-12 z-10 sm:left-14" :class="rowClass(def)">
                   <PlayerCell :player="store.rowByKey.get(def.key)!.player" />
                 </td>
                 <td class="text-xs">
@@ -149,7 +177,7 @@ function gameInfo(def: SlotDef) {
                 </td>
               </template>
               <template v-else>
-                <td class="sticky left-14 z-10 text-xs italic text-gray-400" :class="rowClass(def)">
+                <td class="sticky left-12 z-10 text-xs italic text-gray-400 sm:left-14" :class="rowClass(def)">
                   (空)
                 </td>
                 <td colspan="10"></td>

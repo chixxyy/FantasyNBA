@@ -78,11 +78,11 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
     <p v-if="store.notice" class="rounded bg-green-50 px-3 py-2 text-xs text-green-800">{{ store.notice }}</p>
 
     <div class="overflow-x-auto rounded border border-gray-300 bg-white" :class="{ 'opacity-60': store.loading }">
-      <table class="tbl min-w-[860px]">
+      <table class="tbl min-w-[760px] sm:min-w-[860px]">
         <thead>
           <tr>
-            <th class="sticky left-0 z-10 w-16 text-center">操作</th>
-            <th class="sticky left-16 z-10 min-w-[190px] cursor-pointer text-left" @click="store.setSort('full_name')">
+            <th class="sticky left-0 z-10 w-14 text-center sm:w-16">操作</th>
+            <th class="sticky left-14 z-10 min-w-[140px] cursor-pointer text-left sm:left-16 sm:min-w-[190px]" @click="store.setSort('full_name')">
               球員{{ arrow('full_name') }}
             </th>
             <th class="cursor-pointer text-right" @click="store.setSort('gp')">出賽{{ arrow('gp') }}</th>
@@ -96,7 +96,7 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
             <td class="sticky left-0 z-10 bg-inherit text-center">
               <button class="btn-primary !px-2 !py-0.5" :disabled="store.adding" @click="onAdd(p)">+ 簽入</button>
             </td>
-            <td class="sticky left-16 z-10 bg-inherit"><PlayerCell :player="p" /></td>
+            <td class="sticky left-14 z-10 bg-inherit sm:left-16"><PlayerCell :player="p" /></td>
             <td class="stat">{{ p.gp }}</td>
             <td v-for="c in CATS" :key="c.key" class="stat" :class="store.sortKey === c.key ? 'bg-purple-50 font-semibold' : ''">
               {{ p.gp ? fmtStat(c.key, p[c.key]) : '-' }}

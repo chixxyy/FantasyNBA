@@ -25,20 +25,20 @@ function closeGuide() {
 }
 
 const links = computed(() => {
-  if (!league.league) return [{ to: '/lobby', label: '聯盟大廳' }]
+  if (!league.league) return [{ to: '/lobby', label: '大廳', full: '聯盟大廳', icon: '🏟️' }]
   if (league.league.draft_status !== 'completed') {
     return [
-      { to: '/draft', label: '選秀室' },
-      { to: '/lobby', label: '聯盟大廳' },
+      { to: '/draft', label: '選秀', full: '選秀室', icon: '🎯' },
+      { to: '/lobby', label: '大廳', full: '聯盟大廳', icon: '🏟️' },
     ]
   }
   return [
-    { to: '/team', label: '我的球隊' },
-    { to: '/matchup', label: '本週對戰' },
-    { to: '/players', label: '自由市場' },
-    { to: '/trade', label: '球員交易' },
-    { to: '/standings', label: '戰績榜' },
-    { to: '/lobby', label: '聯盟大廳' },
+    { to: '/team', label: '球隊', full: '我的球隊', icon: '🏀' },
+    { to: '/matchup', label: '對戰', full: '本週對戰', icon: '⚔️' },
+    { to: '/players', label: '市場', full: '自由市場', icon: '🔍' },
+    { to: '/trade', label: '交易', full: '球員交易', icon: '🔄' },
+    { to: '/standings', label: '戰績', full: '戰績榜', icon: '🏆' },
+    { to: '/lobby', label: '大廳', full: '聯盟大廳', icon: '🏟️' },
   ]
 })
 
@@ -55,12 +55,14 @@ async function logout() {
 </script>
 
 <template>
-  <header class="bg-nav text-white">
-    <div class="mx-auto flex max-w-[1200px] items-center gap-4 px-3 sm:px-4">
-      <span class="shrink-0 py-3 text-sm font-extrabold tracking-tight">
+  <header class="sticky top-0 z-30 bg-nav text-white shadow-sm">
+    <div class="mx-auto flex max-w-[1200px] items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4 sm:py-0">
+      <span class="shrink-0 text-sm font-extrabold tracking-tight sm:py-3">
         <span class="text-[#b388ff]">🏀</span> FANTASY NBA
       </span>
-      <nav v-if="auth.user" class="flex min-w-0 flex-1 overflow-x-auto">
+
+      <!-- 桌面頂部導覽列 -->
+      <nav v-if="auth.user" class="hidden min-w-0 flex-1 overflow-x-auto sm:flex">
         <RouterLink
           v-for="l in links"
           :key="l.to"
@@ -68,21 +70,22 @@ async function logout() {
           class="whitespace-nowrap border-b-[3px] border-transparent px-3 py-3 text-sm font-medium text-gray-300 hover:text-white"
           active-class="!border-[#b388ff] !text-white"
         >
-          {{ l.label }}
+          {{ l.full }}
         </RouterLink>
       </nav>
-      <div v-if="auth.user" class="ml-auto flex shrink-0 items-center gap-2 text-xs">
+
+      <div v-if="auth.user" class="ml-auto flex shrink-0 items-center gap-1.5 text-xs sm:gap-2">
         <select
           v-if="league.entries.length > 1"
           :value="league.team?.id"
-          class="hidden max-w-[180px] rounded border border-gray-600 bg-gray-800 px-2 py-1 text-xs text-white sm:block"
+          class="max-w-[120px] truncate rounded border border-gray-600 bg-gray-800 px-1.5 py-1 text-[11px] text-white sm:max-w-[180px] sm:px-2 sm:text-xs"
           @change="onSwitch"
         >
           <option v-for="e in league.entries" :key="e.team.id" :value="e.team.id">
             {{ e.league.name }} · {{ e.team.name }}
           </option>
         </select>
-        <span v-else-if="league.team" class="hidden max-w-[200px] truncate text-gray-400 sm:inline">
+        <span v-else-if="league.team" class="hidden max-w-[180px] truncate text-gray-400 md:inline">
           {{ league.team.name }} · {{ league.league?.name }}
         </span>
         <button
@@ -90,11 +93,29 @@ async function logout() {
           class="rounded border border-gray-600 px-2 py-1 text-gray-200 hover:bg-gray-700"
           @click="showGuide = true"
         >
-          ？新手導覽
+          <span class="sm:hidden">？</span>
+          <span class="hidden sm:inline">？新手導覽</span>
         </button>
         <button class="rounded border border-gray-600 px-2 py-1 hover:bg-gray-700" @click="logout">登出</button>
       </div>
     </div>
     <GuideModal v-if="showGuide" @close="closeGuide" />
   </header>
+
+  <!-- 手機底部固定 Tab Bar -->
+  <nav
+    v-if="auth.user"
+    class="fixed inset-x-0 bottom-0 z-30 flex border-t border-gray-200 bg-white/95 backdrop-blur sm:hidden"
+  >
+    <RouterLink
+      v-for="l in links"
+      :key="l.to"
+      :to="l.to"
+      class="flex flex-1 flex-col items-center justify-center py-1.5 text-[10px] font-medium text-gray-500"
+      active-class="!text-brand font-bold"
+    >
+      <span class="text-sm leading-none">{{ l.icon }}</span>
+      <span class="mt-0.5">{{ l.label }}</span>
+    </RouterLink>
+  </nav>
 </template>

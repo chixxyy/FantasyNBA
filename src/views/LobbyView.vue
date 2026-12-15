@@ -27,6 +27,7 @@ const teamNameJoin = ref('')
 const busy = ref(false)
 const error = ref('')
 const deleteTarget = ref<{ id: string; name: string } | null>(null)
+const lobbyTab = ref<'create' | 'join'>('create')
 
 async function createLeague() {
   busy.value = true
@@ -146,9 +147,33 @@ async function confirmDeleteLeague() {
       </div>
     </section>
 
+    <!-- 手機版切換建立 / 加入 -->
+    <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs md:hidden">
+      <button
+        type="button"
+        class="flex-1 py-2 font-semibold"
+        :class="lobbyTab === 'create' ? 'bg-brand text-white' : 'text-gray-600'"
+        @click="lobbyTab = 'create'"
+      >
+        建立新聯盟
+      </button>
+      <button
+        type="button"
+        class="flex-1 py-2 font-semibold"
+        :class="lobbyTab === 'join' ? 'bg-brand text-white' : 'text-gray-600'"
+        @click="lobbyTab = 'join'"
+      >
+        輸入邀請碼加入
+      </button>
+    </div>
+
     <div class="grid gap-4 md:grid-cols-2">
       <!-- 建立聯盟 -->
-      <form class="space-y-3 rounded border border-gray-300 bg-white p-4" @submit.prevent="createLeague">
+      <form
+        class="space-y-3 rounded border border-gray-300 bg-white p-4 md:block"
+        :class="lobbyTab === 'create' ? 'block' : 'hidden'"
+        @submit.prevent="createLeague"
+      >
         <h2 class="text-base font-bold">建立新聯盟（找好友 1v1）</h2>
         <div>
           <label class="mb-1 block text-xs font-medium text-gray-600">聯盟名稱</label>
@@ -190,7 +215,11 @@ async function confirmDeleteLeague() {
       </form>
 
       <!-- 加入聯盟 -->
-      <form class="space-y-3 rounded border border-gray-300 bg-white p-4" @submit.prevent="joinLeague">
+      <form
+        class="space-y-3 rounded border border-gray-300 bg-white p-4 md:block"
+        :class="lobbyTab === 'join' ? 'block' : 'hidden'"
+        @submit.prevent="joinLeague"
+      >
         <h2 class="text-base font-bold">輸入邀請碼加入聯盟</h2>
         <div>
           <label class="mb-1 block text-xs font-medium text-gray-600">6 碼邀請碼</label>

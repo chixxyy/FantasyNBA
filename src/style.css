@@ -20,13 +20,13 @@ body {
 }
 
 .tbl {
-  @apply w-full border-collapse text-[13px];
+  @apply w-full border-collapse text-xs sm:text-[13px];
 }
 .tbl th {
-  @apply bg-gray-100 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-600 border-b border-gray-300 whitespace-nowrap;
+  @apply bg-gray-100 px-1.5 py-1.5 text-[10px] sm:px-2 sm:text-[11px] font-semibold uppercase tracking-wide text-gray-600 border-b border-gray-300 whitespace-nowrap;
 }
 .tbl td {
-  @apply px-2 py-1.5 border-b border-gray-200 whitespace-nowrap;
+  @apply px-1.5 py-1 sm:px-2 sm:py-1.5 border-b border-gray-200 whitespace-nowrap;
 }
 
 .btn-primary {

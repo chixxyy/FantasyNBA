@@ -35,7 +35,13 @@ const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
+const mobileTab = ref<'propose' | 'history'>('propose')
+const sideTab = ref<'give' | 'get'>('give')
 let channel: RealtimeChannel | null = null
+
+const pendingForMe = computed(() =>
+  trades.value.filter((t) => t.status === 'pending' && t.receiver_team_id === lg.team?.id).length,
+)
 
 const otherTeams = computed(() => teams.value.filter((t) => t.id !== lg.team?.id))
 const teamMap = computed(() => new Map(teams.value.map((t) => [t.id, t])))
@@ -192,8 +198,34 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
     <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>
     <p v-if="notice" class="rounded bg-green-50 px-3 py-2 text-xs text-green-800">{{ notice }}</p>
 
+    <!-- 手機版切換發起 / 紀錄 -->
+    <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs md:hidden">
+      <button
+        type="button"
+        class="flex-1 py-2 font-semibold"
+        :class="mobileTab === 'propose' ? 'bg-brand text-white' : 'text-gray-600'"
+        @click="mobileTab = 'propose'"
+      >
+        發起交易
+      </button>
+      <button
+        type="button"
+        class="flex-1 py-2 font-semibold"
+        :class="mobileTab === 'history' ? 'bg-brand text-white' : 'text-gray-600'"
+        @click="mobileTab = 'history'"
+      >
+        提案與紀錄 ({{ trades.length }})
+        <span v-if="pendingForMe" class="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] text-white">
+          {{ pendingForMe }}
+        </span>
+      </button>
+    </div>
+
     <!-- 發起交易 -->
-    <section class="space-y-3 rounded border border-gray-300 bg-white p-4">
+    <section
+      class="space-y-3 rounded border border-gray-300 bg-white p-4 md:block"
+      :class="mobileTab === 'propose' ? 'block' : 'hidden'"
+    >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-sm font-bold">發起新交易</h2>
         <div class="flex items-center gap-2 text-xs">
@@ -208,9 +240,29 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
         </div>
       </div>
 
+      <!-- 手機版切換我方 / 對方 -->
+      <div class="flex overflow-hidden rounded border border-gray-200 bg-gray-50 text-xs md:hidden">
+        <button
+          type="button"
+          class="flex-1 py-1.5 font-semibold"
+          :class="sideTab === 'give' ? 'bg-nav text-white' : 'text-gray-600'"
+          @click="sideTab = 'give'"
+        >
+          我方送出 ({{ giveIds.length }})
+        </button>
+        <button
+          type="button"
+          class="flex-1 py-1.5 font-semibold"
+          :class="sideTab === 'get' ? 'bg-nav text-white' : 'text-gray-600'"
+          @click="sideTab = 'get'"
+        >
+          對方球員 ({{ getIds.length }})
+        </button>
+      </div>
+
       <div class="grid gap-4 md:grid-cols-2">
         <!-- 我方送出 -->
-        <div class="rounded border border-gray-200">
+        <div class="rounded border border-gray-200 md:block" :class="sideTab === 'give' ? 'block' : 'hidden'">
           <div class="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold">
             <span>{{ lg.team?.name }}（送出 {{ giveIds.length }} 人）</span>
             <span class="font-normal text-gray-500">交易後 {{ myAfter }} / {{ rosterMax }} 人</span>
@@ -226,7 +278,7 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
         </div>
 
         <!-- 對方球員 -->
-        <div class="rounded border border-gray-200">
+        <div class="rounded border border-gray-200 md:block" :class="sideTab === 'get' ? 'block' : 'hidden'">
           <div class="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold">
             <span>{{ teamMap.get(targetTeamId)?.name ?? '對手' }}（索取 {{ getIds.length }} 人）</span>
             <span class="font-normal text-gray-500">交易後 {{ theirAfter }} / {{ rosterMax }} 人</span>
@@ -261,7 +313,10 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
     </section>
 
     <!-- 交易提案與歷史 -->
-    <section class="rounded border border-gray-300 bg-white p-4">
+    <section
+      class="rounded border border-gray-300 bg-white p-4 md:block"
+      :class="mobileTab === 'history' ? 'block' : 'hidden'"
+    >
       <h2 class="mb-2 text-sm font-bold">交易提案與紀錄</h2>
       <div v-if="trades.length" class="divide-y divide-gray-100">
         <div v-for="tr in trades" :key="tr.id" class="space-y-1.5 py-3 text-xs">

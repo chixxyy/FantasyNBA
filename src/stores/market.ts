@@ -32,7 +32,7 @@ export interface MyPlayer {
   locked: boolean
 }
 
-export const PAGE_SIZE = 25
+export const PAGE_SIZE = 15
 
 export const useMarketStore = defineStore('market', () => {
   const league = useLeagueStore()
