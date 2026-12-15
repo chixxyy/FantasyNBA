@@ -1,0 +1,37 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-nav: #1d1d1f;
+  --color-brand: #6001d2;
+  --color-lead: #dcf5df;
+}
+
+body {
+  @apply bg-gray-100 text-gray-900 antialiased;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* tabular, monospaced numerals for stat columns */
+.stat {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tbl {
+  @apply w-full border-collapse text-[13px];
+}
+.tbl th {
+  @apply bg-gray-100 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-600 border-b border-gray-300 whitespace-nowrap;
+}
+.tbl td {
+  @apply px-2 py-1.5 border-b border-gray-200 whitespace-nowrap;
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center rounded border px-3 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-brand bg-brand text-white hover:bg-[#4b00a5];
+}
+.btn-ghost {
+  @apply inline-flex items-center justify-center rounded border px-3 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-gray-300 bg-white text-gray-700 hover:bg-gray-50;
+}

@@ -1,0 +1,37 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { useLeagueStore } from '@/stores/league'
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', redirect: '/team' },
+    { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
+    { path: '/lobby', name: 'lobby', component: () => import('@/views/LobbyView.vue') },
+    { path: '/draft', name: 'draft', component: () => import('@/views/DraftView.vue') },
+    { path: '/team', name: 'team', component: () => import('@/views/MyTeamView.vue') },
+    { path: '/matchup', name: 'matchup', component: () => import('@/views/MatchupView.vue') },
+    { path: '/players', name: 'players', component: () => import('@/views/PlayersView.vue') },
+    { path: '/standings', name: 'standings', component: () => import('@/views/StandingsView.vue') },
+  ],
+})
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+  await auth.init()
+  if (!to.meta.public && !auth.user) return { name: 'login', query: { next: to.fullPath } }
+  if (to.name === 'login' && auth.user) return { name: 'team' }
+  if (auth.user) {
+    const lg = useLeagueStore()
+    await lg.ensureLoaded()
+    if (!lg.team && to.name !== 'lobby') return { name: 'lobby' }
+    if (
+      lg.league &&
+      lg.league.draft_status !== 'completed' &&
+      to.name !== 'draft' &&
+      to.name !== 'lobby'
+    ) {
+      return { name: 'draft' }
+    }
+  }
+})

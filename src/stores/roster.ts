@@ -1,0 +1,217 @@
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import { supabase } from '@/lib/supabase'
+import { nowMs } from '@/lib/clock'
+import { addDays, nyToday } from '@/lib/dates'
+import { errMsg } from '@/lib/errors'
+import { buildSlots, isLocked, slotEligible, slotKey, DEFAULT_SLOTS, type SlotDef } from '@/lib/roster'
+import { lineToCats, type CatStatsWithGp, type StatLine } from '@/lib/stats'
+import type { Game, Player, RosterRow } from '@/lib/types'
+import { useLeagueStore } from './league'
+
+export type StatMode = 'today' | 'season' | 'l7' | 'l14'
+
+export const useRosterStore = defineStore('roster', () => {
+  const league = useLeagueStore()
+
+  const date = ref(nyToday())
+  const rows = ref<RosterRow[]>([])
+  const games = ref<Game[]>([])
+  const stats = ref<Record<string, CatStatsWithGp | undefined>>({})
+  const statMode = ref<StatMode>('season')
+  const selectedId = ref<string | null>(null)
+  const loading = ref(false)
+  const saving = ref(false)
+  const error = ref<string | null>(null)
+  let seq = 0
+
+  // Client-side caches to minimize Supabase API calls
+  const dayCache = new Map<string, { rows: RosterRow[]; games: Game[] }>()
+  const statCache = new Map<string, Record<string, CatStatsWithGp | undefined>>()
+
+  const today = computed(() => nyToday(new Date(nowMs.value)))
+  const maxDate = computed(() => addDays(today.value, 7))
+  const readOnly = computed(() => date.value < today.value)
+  const draftReady = computed(() => league.league?.draft_status === 'completed')
+
+  const slotDefs = computed<SlotDef[]>(() => buildSlots(league.league?.roster_slots ?? DEFAULT_SLOTS))
+  const rowByKey = computed(() => new Map(rows.value.map((r) => [slotKey(r.slot, r.index), r])))
+  const selectedRow = computed(() => rows.value.find((r) => r.player.id === selectedId.value) ?? null)
+
+  const locked = (p: Player) => readOnly.value || isLocked(p, games.value, nowMs.value)
+  const canSelect = (r: RosterRow) => !readOnly.value && !locked(r.player)
+
+  /** slot keys the selected player can legally move/swap into */
+  const legalTargets = computed(() => {
+    const out = new Set<string>()
+    const sel = selectedRow.value
+    if (!sel) return out
+    const selKey = slotKey(sel.slot, sel.index)
+    for (const s of slotDefs.value) {
+      if (s.key === selKey || !slotEligible(sel.player, s.slot)) continue
+      const occ = rowByKey.value.get(s.key)
+      if (occ && (locked(occ.player) || !slotEligible(occ.player, sel.slot))) continue
+      out.add(s.key)
+    }
+    return out
+  })
+
+  function invalidate() {
+    dayCache.clear()
+    statCache.clear()
+  }
+
+  async function load(force = false) {
+    const team = league.team
+    if (!team || !draftReady.value) return
+    const my = ++seq
+    error.value = null
+    selectedId.value = null
+
+    const d = date.value
+    const dKey = `${team.id}|${d}`
+
+    try {
+      const cached = !force ? dayCache.get(dKey) : undefined
+      if (cached) {
+        rows.value = cached.rows
+        games.value = cached.games
+      } else {
+        loading.value = true
+        const { data, error: e } = await supabase.rpc('get_my_roster_bundle', {
+          p_team_id: team.id,
+          p_date: d,
+        })
+        if (e) throw e
+        if (my !== seq) return
+        const bundle = data as {
+          rows: { slot_position: string; slot_index: number; player: Player }[]
+          games: Game[]
+        }
+        const parsedRows = (bundle.rows ?? []).map((x) => ({
+          player: x.player,
+          slot: x.slot_position,
+          index: x.slot_index,
+        }))
+        const parsedGames = bundle.games ?? []
+        dayCache.set(dKey, { rows: parsedRows, games: parsedGames })
+        rows.value = parsedRows
+        games.value = parsedGames
+      }
+
+      await loadStats(my, force)
+    } catch (e) {
+      if (my === seq) error.value = errMsg(e)
+    } finally {
+      if (my === seq) loading.value = false
+    }
+  }
+
+  async function loadStats(my = seq, force = false) {
+    const team = league.team
+    if (!team) return
+    const sKey =
+      statMode.value === 'today'
+        ? `${team.id}|today|${date.value}`
+        : `${team.id}|${statMode.value}`
+
+    if (!force && statCache.has(sKey)) {
+      stats.value = statCache.get(sKey)!
+      return
+    }
+
+    const ids = rows.value.map((r) => r.player.id)
+    const next: Record<string, CatStatsWithGp | undefined> = {}
+    if (ids.length) {
+      if (statMode.value === 'today') {
+        const { data, error: e } = await supabase
+          .from('player_game_stats')
+          .select('*, game:nba_games!inner(game_date)')
+          .eq('game.game_date', date.value)
+          .in('player_id', ids)
+        if (e) throw e
+        for (const l of (data ?? []) as (StatLine & { player_id: string })[]) {
+          next[l.player_id] = { ...lineToCats(l), gp: 1 }
+        }
+      } else {
+        const days = statMode.value === 'season' ? null : statMode.value === 'l7' ? 7 : 14
+        const { data, error: e } = await supabase.rpc('player_period_stats', {
+          p_days: days,
+          p_player_ids: ids,
+        })
+        if (e) throw e
+        for (const s of (data ?? []) as (CatStatsWithGp & { player_id: string })[]) next[s.player_id] = s
+      }
+    }
+    if (my === seq) {
+      statCache.set(sKey, next)
+      stats.value = next
+    }
+  }
+
+  async function setStatMode(m: StatMode) {
+    statMode.value = m
+    try {
+      await loadStats()
+    } catch (e) {
+      error.value = errMsg(e)
+    }
+  }
+
+  async function setDate(d: string) {
+    if (d > maxDate.value) d = maxDate.value
+    date.value = d
+    await load()
+  }
+
+  async function onSlotClick(def: SlotDef) {
+    const occ = rowByKey.value.get(def.key)
+    if (selectedId.value) {
+      if (occ?.player.id === selectedId.value) {
+        selectedId.value = null
+        return
+      }
+      if (legalTargets.value.has(def.key)) return move(def)
+    }
+    if (occ && canSelect(occ)) selectedId.value = occ.player.id
+  }
+
+  async function move(def: SlotDef) {
+    const team = league.team
+    const sel = selectedRow.value
+    if (!team || !sel) return
+    const occ = rowByKey.value.get(def.key)
+    const prev = rows.value
+    const next = prev.map((r) =>
+      r === sel
+        ? { ...r, slot: def.slot, index: def.index }
+        : r === occ
+          ? { ...r, slot: sel.slot, index: sel.index }
+          : r,
+    )
+    rows.value = next
+    selectedId.value = null
+    saving.value = true
+    error.value = null
+    const { error: e } = await supabase.rpc('save_lineup', {
+      p_team_id: team.id,
+      p_date: date.value,
+      p_lineup: next.map((r) => ({ player_id: r.player.id, slot_position: r.slot, slot_index: r.index })),
+    })
+    saving.value = false
+    if (e) {
+      rows.value = prev
+      error.value = errMsg(e)
+      await load(true)
+    } else {
+      // Update local cache without refetching
+      dayCache.set(`${team.id}|${date.value}`, { rows: next, games: games.value })
+    }
+  }
+
+  return {
+    date, rows, games, stats, statMode, selectedId, loading, saving, error,
+    today, maxDate, readOnly, draftReady, slotDefs, rowByKey, legalTargets,
+    locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick,
+  }
+})
