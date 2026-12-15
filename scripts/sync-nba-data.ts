@@ -1,4 +1,4 @@
-// Usage: npm run sync [-- --schedule] [-- --days=14] [-- --no-injuries] [-- --no-games]
+// Usage: npm run sync [-- --rosters] [-- --schedule] [-- --days=14] [-- --no-injuries] [-- --no-games]
 import { createClient } from '@supabase/supabase-js'
 import { runSync } from './lib/sync-core.ts'
 
@@ -20,6 +20,7 @@ const sb = createClient(url, key, {
 })
 
 runSync(sb, {
+  rosters: args.has('--rosters'),
   schedule: args.has('--schedule'),
   days,
   games: !args.has('--no-games'),

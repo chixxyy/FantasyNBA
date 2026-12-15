@@ -7,6 +7,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "sync": "tsx --env-file=.env scripts/sync-nba-data.ts",
+    "sync:rosters": "tsx --env-file=.env scripts/sync-nba-data.ts --rosters --no-games",
     "sync:schedule": "tsx --env-file=.env scripts/sync-nba-data.ts --schedule",
     "seed": "tsx --env-file=.env scripts/seed-mock-data.ts",
     "typecheck:scripts": "tsc -p tsconfig.scripts.json"

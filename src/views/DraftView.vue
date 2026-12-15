@@ -8,7 +8,7 @@ import { errMsg } from '@/lib/errors'
 import { CATS, fmtStat } from '@/lib/stats'
 import type { League, Team } from '@/lib/types'
 import { useLeagueStore } from '@/stores/league'
-import type { FreeAgent } from '@/stores/market'
+import type { FreeAgent, SortKey } from '@/stores/market'
 
 const router = useRouter()
 const lg = useLeagueStore()
@@ -28,6 +28,11 @@ const picks = ref<PickRow[]>([])
 const pool = ref<FreeAgent[]>([])
 const search = ref('')
 const position = ref('')
+const sortKey = ref<SortKey>('pts')
+const desc = ref(true)
+const page = ref(0)
+const hasMore = ref(false)
+const DRAFT_PAGE_SIZE = 25
 const busy = ref(false)
 const error = ref('')
 const copied = ref(false)
@@ -85,17 +90,36 @@ async function loadPool() {
     p_search: search.value || null,
     p_position: position.value || null,
     p_days: null,
-    p_sort: 'pts',
-    p_desc: true,
-    p_limit: 50,
-    p_offset: 0,
+    p_sort: sortKey.value,
+    p_desc: desc.value,
+    p_limit: DRAFT_PAGE_SIZE + 1,
+    p_offset: page.value * DRAFT_PAGE_SIZE,
   })
   if (e) {
     error.value = errMsg(e)
     return
   }
-  pool.value = (data ?? []) as FreeAgent[]
+  const list = (data ?? []) as FreeAgent[]
+  hasMore.value = list.length > DRAFT_PAGE_SIZE
+  pool.value = list.slice(0, DRAFT_PAGE_SIZE)
 }
+
+function setSort(k: SortKey) {
+  if (sortKey.value === k) desc.value = !desc.value
+  else {
+    sortKey.value = k
+    desc.value = k !== 'tov' && k !== 'full_name'
+  }
+  page.value = 0
+  loadPool()
+}
+
+function goPage(n: number) {
+  page.value = Math.max(0, n)
+  loadPool()
+}
+
+const arrow = (k: SortKey) => (sortKey.value === k ? (desc.value ? ' ▾' : ' ▴') : '')
 
 async function init() {
   error.value = ''
@@ -126,9 +150,15 @@ onUnmounted(() => {
 let t: ReturnType<typeof setTimeout> | undefined
 watch(search, () => {
   clearTimeout(t)
-  t = setTimeout(loadPool, 250)
+  t = setTimeout(() => {
+    page.value = 0
+    loadPool()
+  }, 250)
 })
-watch(position, loadPool)
+watch(position, () => {
+  page.value = 0
+  loadPool()
+})
 
 async function startDraft() {
   if (!lg.league) return
@@ -309,8 +339,13 @@ function copyCode() {
             <thead>
               <tr>
                 <th class="sticky left-0 z-10 w-14 text-center sm:w-16">選秀</th>
-                <th class="sticky left-14 z-10 min-w-[140px] text-left sm:left-16 sm:min-w-[180px]">球員</th>
-                <th v-for="c in CATS" :key="c.key" class="text-right">{{ c.label }}</th>
+                <th class="sticky left-14 z-10 min-w-[140px] cursor-pointer text-left sm:left-16 sm:min-w-[180px]" @click="setSort('full_name')">
+                  球員{{ arrow('full_name') }}
+                </th>
+                <th class="cursor-pointer text-right" @click="setSort('gp')">出賽{{ arrow('gp') }}</th>
+                <th v-for="c in CATS" :key="c.key" class="cursor-pointer select-none text-right" @click="setSort(c.key)">
+                  {{ c.label }}{{ arrow(c.key) }}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -325,12 +360,19 @@ function copyCode() {
                   </button>
                 </td>
                 <td class="sticky left-14 z-10 bg-inherit sm:left-16"><PlayerCell :player="p" /></td>
-                <td v-for="c in CATS" :key="c.key" class="stat">
+                <td class="stat">{{ p.gp }}</td>
+                <td v-for="c in CATS" :key="c.key" class="stat" :class="sortKey === c.key ? 'bg-purple-50 font-semibold' : ''">
                   {{ p.gp ? fmtStat(c.key, p[c.key]) : '-' }}
                 </td>
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <div class="flex items-center justify-between text-xs">
+          <button class="btn-ghost" :disabled="page === 0" @click="goPage(page - 1)">‹ 上一頁</button>
+          <span class="text-gray-500">第 {{ page + 1 }} 頁</span>
+          <button class="btn-ghost" :disabled="!hasMore" @click="goPage(page + 1)">下一頁 ›</button>
         </div>
       </section>
 

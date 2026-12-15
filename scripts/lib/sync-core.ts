@@ -23,6 +23,9 @@ export const URLS = {
     `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard${yyyymmdd ? `?dates=${yyyymmdd}` : ''}`,
   espnSummary: (eventId: string) =>
     `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${eventId}`,
+  espnTeams: 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams',
+  espnRoster: (teamId: string) =>
+    `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${teamId}/roster`,
 }
 
 async function fetchJson<T>(url: string, headers: Record<string, string> = {}, retries = 2): Promise<T> {
@@ -121,6 +124,19 @@ interface EspnSummary {
 
 interface EspnInjuries {
   injuries: { injuries: { status: string; athlete?: { displayName?: string } }[] }[]
+}
+
+interface EspnTeamsRes {
+  sports?: { leagues?: { teams?: { team: { id: string; abbreviation: string } }[] }[] }[]
+}
+interface EspnRosterAthlete {
+  id: string
+  fullName?: string
+  displayName?: string
+  position?: { abbreviation?: string }
+}
+interface EspnRosterRes {
+  athletes?: (EspnRosterAthlete & { items?: EspnRosterAthlete[] })[]
 }
 
 // ---------------------------------------------------------------
@@ -606,10 +622,74 @@ export async function syncInjuries(sb: SupabaseClient, log = console.log) {
 }
 
 // ---------------------------------------------------------------
+// Full 30-team NBA Rosters (ESPN)
+// ---------------------------------------------------------------
+export async function syncAllRosters(sb: SupabaseClient, log = console.log) {
+  const teamsRes = await fetchJson<EspnTeamsRes>(URLS.espnTeams)
+  const espnTeams = teamsRes.sports?.[0]?.leagues?.[0]?.teams?.map((t) => t.team) ?? []
+  if (!espnTeams.length) {
+    log('[rosters/espn] no teams returned')
+    return { teams: 0, inserted: 0, updated: 0 }
+  }
+
+  const existing = must(
+    await sb.from('players').select('id, nba_person_id, full_name, nba_team, positions'),
+    'select players',
+  ) as { id: string; nba_person_id: number; full_name: string; nba_team: string | null; positions: string[] }[]
+
+  const byPersonId = new Map(existing.map((p) => [p.nba_person_id, p]))
+  const byName = new Map(existing.map((p) => [normName(p.full_name), p]))
+
+  const toInsert: { nba_person_id: number; full_name: string; nba_team: string; positions: string[] }[] = []
+  const seenIds = new Set<number>()
+  let updated = 0
+
+  for (const t of espnTeams) {
+    const abbr = normTeam(t.abbreviation)
+    const rosterRes = await fetchJson<EspnRosterRes>(URLS.espnRoster(t.id))
+    const rawAthletes: EspnRosterAthlete[] = []
+    for (const a of rosterRes.athletes ?? []) {
+      if (Array.isArray(a.items)) rawAthletes.push(...a.items)
+      else if (a.id) rawAthletes.push(a)
+    }
+
+    for (const ath of rawAthletes) {
+      const pid = Number(ath.id)
+      const name = (ath.displayName ?? ath.fullName ?? '').trim()
+      if (!pid || !name || seenIds.has(pid)) continue
+      seenIds.add(pid)
+      const positions = mapPositions(ath.position?.abbreviation)
+      const hit = byPersonId.get(pid) ?? byName.get(normName(name))
+
+      if (hit) {
+        const needsTeam = hit.nba_team !== abbr
+        const needsPos = (!hit.positions?.length) && positions.length > 0
+        if (needsTeam || needsPos) {
+          const patch: Record<string, unknown> = {}
+          if (needsTeam) patch.nba_team = abbr
+          if (needsPos) patch.positions = positions
+          must(await sb.from('players').update(patch).eq('id', hit.id), 'update player roster')
+          updated++
+        }
+      } else {
+        toInsert.push({ nba_person_id: pid, full_name: name, nba_team: abbr, positions })
+      }
+    }
+  }
+
+  for (const part of chunk(toInsert, 200)) {
+    must(await sb.from('players').upsert(part, { onConflict: 'nba_person_id' }), 'upsert roster players')
+  }
+  log(`[rosters/espn] ${espnTeams.length} teams -> inserted:${toInsert.length} updated:${updated}`)
+  return { teams: espnTeams.length, inserted: toInsert.length, updated }
+}
+
+// ---------------------------------------------------------------
 // Orchestrator
 // ---------------------------------------------------------------
 export interface SyncOptions {
   schedule?: boolean
+  rosters?: boolean
   games?: boolean
   injuries?: boolean
   materialize?: boolean
@@ -644,6 +724,7 @@ export async function backfillPastDays(sb: SupabaseClient, days: number, log = c
 export async function runSync(sb: SupabaseClient, opts: SyncOptions = {}) {
   const log = opts.log ?? console.log
   const result: Record<string, unknown> = {}
+  if (opts.rosters) result.rosters = await syncAllRosters(sb, log)
   if (opts.schedule) result.schedule = await syncSchedule(sb, log)
   if (opts.days && opts.days > 0) result.backfill = await backfillPastDays(sb, opts.days, log)
   if (opts.games !== false) result.games = await syncGames(sb, log)
