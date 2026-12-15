@@ -21,10 +21,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <div
-    class="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-    @click.self="!busy && emit('cancel')"
-  >
+  <Teleport to="body">
+    <div
+      class="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      @click.self="!busy && emit('cancel')"
+    >
     <div
       class="w-full max-w-md rounded-t-lg bg-white p-5 shadow-xl sm:rounded-lg"
       role="dialog"
@@ -64,5 +65,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         </button>
       </div>
     </div>
-  </div>
+    </div>
+  </Teleport>
 </template>

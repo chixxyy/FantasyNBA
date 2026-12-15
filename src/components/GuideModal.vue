@@ -55,15 +55,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <div
-    class="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
-    @click.self="emit('close')"
-  >
+  <Teleport to="body">
     <div
-      class="w-full max-w-lg rounded-t-xl bg-white p-5 shadow-2xl sm:rounded-xl"
-      role="dialog"
-      aria-modal="true"
+      class="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
+      @click.self="emit('close')"
     >
+      <div
+        class="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-xl bg-white p-5 pb-6 shadow-2xl sm:rounded-xl sm:pb-5"
+        role="dialog"
+        aria-modal="true"
+      >
       <div class="flex items-center justify-between">
         <span class="rounded bg-purple-100 px-2 py-0.5 text-[11px] font-bold text-brand">
           {{ steps[step].badge }}
@@ -104,6 +105,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           <button v-else type="button" class="btn-primary" @click="emit('close')">開始遊玩</button>
         </div>
       </div>
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>

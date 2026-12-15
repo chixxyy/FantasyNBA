@@ -20,7 +20,8 @@ const candidates = computed(() =>
 </script>
 
 <template>
-  <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" @click.self="emit('cancel')">
+  <Teleport to="body">
+    <div class="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" @click.self="emit('cancel')">
     <div class="flex max-h-[90vh] w-full max-w-lg flex-col rounded-t-lg bg-white shadow-xl sm:rounded-lg" role="dialog" aria-modal="true">
       <div class="border-b border-gray-200 p-4">
         <h2 class="text-base font-bold">陣容已滿 — 請選擇要釋出的球員</h2>
@@ -52,5 +53,6 @@ const candidates = computed(() =>
         </button>
       </div>
     </div>
-  </div>
+    </div>
+  </Teleport>
 </template>
