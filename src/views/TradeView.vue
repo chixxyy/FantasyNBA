@@ -262,7 +262,7 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
 
       <div class="grid gap-4 md:grid-cols-2">
         <!-- 我方送出 -->
-        <div class="rounded border border-gray-200 md:block" :class="sideTab === 'give' ? 'block' : 'hidden'">
+        <div class="min-w-0 rounded border border-gray-200 md:block" :class="sideTab === 'give' ? 'block' : 'hidden'">
           <div class="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold">
             <span>{{ lg.team?.name }}（送出 {{ giveIds.length }} 人）</span>
             <span class="font-normal text-gray-500">交易後 {{ myAfter }} / {{ rosterMax }} 人</span>
@@ -278,7 +278,7 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
         </div>
 
         <!-- 對方球員 -->
-        <div class="rounded border border-gray-200 md:block" :class="sideTab === 'get' ? 'block' : 'hidden'">
+        <div class="min-w-0 rounded border border-gray-200 md:block" :class="sideTab === 'get' ? 'block' : 'hidden'">
           <div class="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold">
             <span>{{ teamMap.get(targetTeamId)?.name ?? '對手' }}（索取 {{ getIds.length }} 人）</span>
             <span class="font-normal text-gray-500">交易後 {{ theirAfter }} / {{ rosterMax }} 人</span>

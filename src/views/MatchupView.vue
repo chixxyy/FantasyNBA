@@ -82,7 +82,7 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
       </section>
 
       <!-- 9-cat comparison -->
-      <section class="overflow-x-auto rounded border border-gray-300 bg-white">
+      <section class="w-full max-w-full overflow-x-auto rounded border border-gray-300 bg-white">
         <table class="tbl min-w-[600px]">
           <thead>
             <tr>
@@ -138,7 +138,7 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
           </div>
         </div>
 
-        <div class="overflow-x-auto rounded border border-gray-300 bg-white">
+        <div class="w-full max-w-full overflow-x-auto rounded border border-gray-300 bg-white">
           <table class="tbl min-w-[700px]">
             <thead>
               <tr>

@@ -120,7 +120,7 @@ function gameInfo(def: SlotDef) {
       請點選黃色高亮格位移動球員（再次點擊目前格位可取消）。
     </p>
 
-    <div class="relative overflow-x-auto rounded border border-gray-300 bg-white" :class="{ 'opacity-60': store.loading }">
+    <div class="relative w-full max-w-full overflow-x-auto rounded border border-gray-300 bg-white" :class="{ 'opacity-60': store.loading }">
       <table class="tbl min-w-[780px] sm:min-w-[860px]">
         <thead>
           <tr>

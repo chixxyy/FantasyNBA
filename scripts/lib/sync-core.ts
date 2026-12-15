@@ -613,13 +613,39 @@ export interface SyncOptions {
   games?: boolean
   injuries?: boolean
   materialize?: boolean
+  days?: number // backfill past N days via ESPN scoreboard + boxscore
   log?: (m: string) => void
+}
+
+export async function backfillPastDays(sb: SupabaseClient, days: number, log = console.log) {
+  const today = nyToday()
+  let totalGames = 0
+  let totalLines = 0
+  for (let i = 1; i <= days; i++) {
+    const ymd = addDaysYmd(today, -i).replaceAll('-', '')
+    const rows = await fetchEspnDayGames(ymd)
+    if (!rows.length) continue
+    const idMap = await upsertGames(sb, rows)
+    totalGames += rows.length
+    for (const r of rows) {
+      if (r.status !== 'final') continue
+      const dbId = idMap.get(r.nba_game_id)!
+      try {
+        totalLines += await syncEspnBoxscore(sb, r.nba_game_id, dbId, log)
+      } catch (e) {
+        log(`[backfill] ${r.nba_game_id} failed: ${(e as Error).message}`)
+      }
+    }
+  }
+  log(`[backfill] past ${days} days -> ${totalGames} games, ${totalLines} stat lines`)
+  return { days, games: totalGames, statLines: totalLines }
 }
 
 export async function runSync(sb: SupabaseClient, opts: SyncOptions = {}) {
   const log = opts.log ?? console.log
   const result: Record<string, unknown> = {}
   if (opts.schedule) result.schedule = await syncSchedule(sb, log)
+  if (opts.days && opts.days > 0) result.backfill = await backfillPastDays(sb, opts.days, log)
   if (opts.games !== false) result.games = await syncGames(sb, log)
   if (opts.materialize !== false) {
     const { data, error } = await sb.rpc('materialize_all_rosters', { p_days_ahead: 7 })

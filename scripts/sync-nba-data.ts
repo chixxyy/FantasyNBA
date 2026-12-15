@@ -1,4 +1,4 @@
-// Usage: npm run sync [-- --schedule] [-- --no-injuries] [-- --no-games]
+// Usage: npm run sync [-- --schedule] [-- --days=14] [-- --no-injuries] [-- --no-games]
 import { createClient } from '@supabase/supabase-js'
 import { runSync } from './lib/sync-core.ts'
 
@@ -9,7 +9,11 @@ if (!url || !key) {
   process.exit(1)
 }
 
-const args = new Set(process.argv.slice(2))
+const argv = process.argv.slice(2)
+const args = new Set(argv)
+const daysArg = argv.find((a) => a.startsWith('--days='))
+const days = daysArg ? Math.max(0, Number(daysArg.split('=')[1]) || 0) : 0
+
 const sb = createClient(url, key, {
   auth: { persistSession: false },
   realtime: { transport: class {} as unknown as typeof WebSocket },
@@ -17,6 +21,7 @@ const sb = createClient(url, key, {
 
 runSync(sb, {
   schedule: args.has('--schedule'),
+  days,
   games: !args.has('--no-games'),
   injuries: !args.has('--no-injuries'),
 })

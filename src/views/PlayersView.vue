@@ -77,7 +77,7 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' â–¾' : ' â–
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
     <p v-if="store.notice" class="rounded bg-green-50 px-3 py-2 text-xs text-green-800">{{ store.notice }}</p>
 
-    <div class="overflow-x-auto rounded border border-gray-300 bg-white" :class="{ 'opacity-60': store.loading }">
+    <div class="w-full max-w-full overflow-x-auto rounded border border-gray-300 bg-white" :class="{ 'opacity-60': store.loading }">
       <table class="tbl min-w-[760px] sm:min-w-[860px]">
         <thead>
           <tr>

@@ -283,7 +283,7 @@ function copyCode() {
 
     <div class="grid gap-4 lg:grid-cols-3">
       <!-- 左側 2/3：可選球員池 -->
-      <section class="space-y-2 lg:col-span-2 lg:block" :class="mobileTab === 'pool' ? 'block' : 'hidden'">
+      <section class="min-w-0 space-y-2 lg:col-span-2 lg:block" :class="mobileTab === 'pool' ? 'block' : 'hidden'">
         <div class="flex flex-wrap items-center gap-2">
           <input
             v-model="search"
@@ -304,7 +304,7 @@ function copyCode() {
           </div>
         </div>
 
-        <div class="overflow-x-auto rounded border border-gray-300 bg-white">
+        <div class="w-full max-w-full overflow-x-auto rounded border border-gray-300 bg-white">
           <table class="tbl min-w-[660px] sm:min-w-[700px]">
             <thead>
               <tr>
@@ -335,7 +335,7 @@ function copyCode() {
       </section>
 
       <!-- 右側 1/3：我的名單 & 選秀紀錄 -->
-      <aside class="space-y-4">
+      <aside class="min-w-0 space-y-4">
         <div class="rounded border border-gray-300 bg-white p-3 lg:block" :class="mobileTab === 'mine' ? 'block' : 'hidden'">
           <h2 class="mb-2 text-sm font-bold">我的已選球員 ({{ myPicks.length }}/{{ leagueInfo?.draft_rounds }})</h2>
           <ul v-if="myPicks.length" class="divide-y divide-gray-100 text-xs">

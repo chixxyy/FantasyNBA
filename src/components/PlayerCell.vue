@@ -5,7 +5,7 @@ defineProps<{ player: Pick<Player, 'full_name' | 'nba_team' | 'positions'> & { s
 </script>
 
 <template>
-  <div class="min-w-0 leading-tight">
+  <div class="min-w-0 max-w-[145px] leading-tight sm:max-w-[220px]">
     <div class="flex items-center gap-1.5">
       <span class="truncate font-semibold text-[#4b00a5]">{{ player.full_name }}</span>
       <span
