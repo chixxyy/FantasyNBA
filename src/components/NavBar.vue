@@ -1,12 +1,28 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import GuideModal from '@/components/GuideModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLeagueStore } from '@/stores/league'
 
+const GUIDE_KEY = 'fantasy_guide_seen_v1'
 const auth = useAuthStore()
 const league = useLeagueStore()
 const router = useRouter()
+const showGuide = ref(false)
+
+watch(
+  () => auth.user,
+  (u) => {
+    if (u && !localStorage.getItem(GUIDE_KEY)) showGuide.value = true
+  },
+  { immediate: true },
+)
+
+function closeGuide() {
+  localStorage.setItem(GUIDE_KEY, '1')
+  showGuide.value = false
+}
 
 const links = computed(() => {
   if (!league.league) return [{ to: '/lobby', label: '聯盟大廳' }]
@@ -69,8 +85,16 @@ async function logout() {
         <span v-else-if="league.team" class="hidden max-w-[200px] truncate text-gray-400 sm:inline">
           {{ league.team.name }} · {{ league.league?.name }}
         </span>
+        <button
+          type="button"
+          class="rounded border border-gray-600 px-2 py-1 text-gray-200 hover:bg-gray-700"
+          @click="showGuide = true"
+        >
+          ？新手導覽
+        </button>
         <button class="rounded border border-gray-600 px-2 py-1 hover:bg-gray-700" @click="logout">登出</button>
       </div>
     </div>
+    <GuideModal v-if="showGuide" @close="closeGuide" />
   </header>
 </template>
