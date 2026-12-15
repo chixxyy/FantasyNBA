@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import ConfirmModal from '@/components/ConfirmModal.vue'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
 import { useAuthStore } from '@/stores/auth'
@@ -25,6 +26,7 @@ const teamNameJoin = ref('')
 
 const busy = ref(false)
 const error = ref('')
+const deleteTarget = ref<{ id: string; name: string } | null>(null)
 
 async function createLeague() {
   busy.value = true
@@ -74,17 +76,19 @@ function enterTeam(teamId: string, draftStatus?: string) {
   router.push(draftStatus === 'completed' ? '/team' : '/draft')
 }
 
-async function deleteLeague(leagueId: string, name: string) {
-  if (!window.confirm(`確定要刪除「${name}」？此操作無法復原，所有選秀與對戰紀錄都會移除。`)) return
+async function confirmDeleteLeague() {
+  if (!deleteTarget.value) return
   busy.value = true
   error.value = ''
   try {
-    const { error: e } = await supabase.from('leagues').delete().eq('id', leagueId)
+    const { error: e } = await supabase.from('leagues').delete().eq('id', deleteTarget.value.id)
     if (e) throw e
     roster.invalidate()
     await lg.refresh()
+    deleteTarget.value = null
   } catch (e) {
     error.value = errMsg(e)
+    deleteTarget.value = null
   } finally {
     busy.value = false
   }
@@ -133,7 +137,7 @@ async function deleteLeague(leagueId: string, name: string) {
               v-if="e.league.commissioner_id === auth.user?.id"
               class="btn-ghost !border-red-300 !text-red-600 hover:!bg-red-50"
               :disabled="busy"
-              @click="deleteLeague(e.league.id, e.league.name)"
+              @click="deleteTarget = { id: e.league.id, name: e.league.name }"
             >
               刪除
             </button>
@@ -207,5 +211,16 @@ async function deleteLeague(leagueId: string, name: string) {
         </button>
       </form>
     </div>
+
+    <ConfirmModal
+      v-if="deleteTarget"
+      danger
+      title="確定要刪除聯盟房間？"
+      :message="`即將刪除「${deleteTarget.name}」。\n這會永久清除該聯盟所有隊伍、選秀結果、每日排陣與對戰紀錄，且無法復原。`"
+      confirm-label="確認永久刪除"
+      :busy="busy"
+      @confirm="confirmDeleteLeague"
+      @cancel="deleteTarget = null"
+    />
   </div>
 </template>
