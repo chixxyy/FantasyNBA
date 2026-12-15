@@ -20,6 +20,7 @@ const links = computed(() => {
     { to: '/team', label: '我的球隊' },
     { to: '/matchup', label: '本週對戰' },
     { to: '/players', label: '自由市場' },
+    { to: '/trade', label: '球員交易' },
     { to: '/standings', label: '戰績榜' },
     { to: '/lobby', label: '聯盟大廳' },
   ]

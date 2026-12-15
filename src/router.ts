@@ -12,6 +12,7 @@ export const router = createRouter({
     { path: '/team', name: 'team', component: () => import('@/views/MyTeamView.vue') },
     { path: '/matchup', name: 'matchup', component: () => import('@/views/MatchupView.vue') },
     { path: '/players', name: 'players', component: () => import('@/views/PlayersView.vue') },
+    { path: '/trade', name: 'trade', component: () => import('@/views/TradeView.vue') },
     { path: '/standings', name: 'standings', component: () => import('@/views/StandingsView.vue') },
   ],
 })

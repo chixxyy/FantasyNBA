@@ -19,6 +19,10 @@ const MESSAGES: [string, string][] = [
   ['NOT_YOUR_TURN', '還沒輪到你選秀！'],
   ['PLAYER_ALREADY_DRAFTED', '該球員剛被選走了。'],
   ['DRAFT_NOT_COMPLETED', '選秀尚未完成，請先完成選秀。'],
+  ['TRADE_OWNERSHIP_CHANGED', '交易雙方的球員持有狀態已異動，請重新確認。'],
+  ['TRADE_PLAYER_LOCKED', '交易中有球員今日比賽已開打，請等明日再進行交易。'],
+  ['TRADE_NOT_PENDING', '此交易提案已處理或已取消。'],
+  ['TRADE_PLAYERS_REQUIRED', '雙方至少都要選擇 1 位球員。'],
 ]
 
 export function errMsg(e: unknown): string {
