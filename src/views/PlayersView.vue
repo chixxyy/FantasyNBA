@@ -85,7 +85,7 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
             <th class="sticky left-14 z-10 min-w-[140px] cursor-pointer text-left sm:left-16 sm:min-w-[190px]" @click="store.setSort('full_name')">
               球員{{ arrow('full_name') }}
             </th>
-            <th class="cursor-pointer text-right" @click="store.setSort('gp')">出賽{{ arrow('gp') }}</th>
+            <th class="cursor-pointer text-right" @click="store.setSort('gp')">GP{{ arrow('gp') }}</th>
             <th v-for="c in CATS" :key="c.key" class="cursor-pointer select-none text-right" @click="store.setSort(c.key)">
               {{ c.label }}{{ arrow(c.key) }}
             </th>
