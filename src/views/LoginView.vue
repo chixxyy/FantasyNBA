@@ -89,10 +89,10 @@ async function submit() {
       <div>測試帳號（密碼皆為 <code>password123</code>）：</div>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="rounded border border-gray-300 px-2 py-0.5 hover:bg-gray-50" @click="fillMock(1)">
-          代入 mock1@fantasy.test
+          阿文 mock1@fantasy.test
         </button>
         <button type="button" class="rounded border border-gray-300 px-2 py-0.5 hover:bg-gray-50" @click="fillMock(2)">
-          代入 mock2@fantasy.test
+          鹹魚 mock2@fantasy.test
         </button>
       </div>
     </div>

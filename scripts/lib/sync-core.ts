@@ -1,16 +1,17 @@
 // Runtime-agnostic sync core (Node CLI + Supabase Edge Function / Deno).
-// Only a *type* import from supabase-js so no runtime deps are required here.
+// Primary: NBA CDN; automatic fallback to ESPN public API when NBA CDN returns 403/fails.
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // ---------------------------------------------------------------
 // HTTP
 // ---------------------------------------------------------------
-const HEADERS: Record<string, string> = {
+const NBA_HEADERS: Record<string, string> = {
   'User-Agent':
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   Referer: 'https://www.nba.com/',
   Origin: 'https://www.nba.com',
-  Accept: 'application/json, text/plain, */*',
+  Accept: '*/*',
+  'Accept-Language': 'en-US,en;q=0.9',
 }
 
 export const URLS = {
@@ -18,25 +19,31 @@ export const URLS = {
   boxscore: (id: string) => `https://cdn.nba.com/static/json/liveData/boxscore/boxscore_${id}.json`,
   schedule: 'https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json',
   injuries: 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries',
+  espnScoreboard: (yyyymmdd?: string) =>
+    `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard${yyyymmdd ? `?dates=${yyyymmdd}` : ''}`,
+  espnSummary: (eventId: string) =>
+    `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${eventId}`,
 }
 
-async function fetchJson<T>(url: string, retries = 3): Promise<T> {
+async function fetchJson<T>(url: string, headers: Record<string, string> = {}, retries = 2): Promise<T> {
   let lastErr: unknown
   for (let i = 0; i < retries; i++) {
     try {
-      const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(15_000) })
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) })
       if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`)
       return (await res.json()) as T
     } catch (e) {
       lastErr = e
-      await new Promise((r) => setTimeout(r, 500 * 2 ** i))
+      // Don't waste retries on 403/404
+      if (String((e as Error).message).includes('HTTP 403')) break
+      await new Promise((r) => setTimeout(r, 400 * 2 ** i))
     }
   }
   throw lastErr
 }
 
 // ---------------------------------------------------------------
-// Types (only fields we use)
+// Types
 // ---------------------------------------------------------------
 type DbStatus = 'scheduled' | 'live' | 'final' | 'postponed'
 
@@ -55,7 +62,6 @@ interface BoxPlayer {
   personId: number
   name: string
   position?: string
-  played?: string
   statistics: {
     minutes: string
     fieldGoalsMade: number
@@ -87,6 +93,32 @@ interface ScheduleGame {
 }
 interface Schedule { leagueSchedule: { gameDates: { games: ScheduleGame[] }[] } }
 
+interface EspnCompetitor {
+  homeAway: 'home' | 'away'
+  team: { abbreviation: string }
+}
+interface EspnEvent {
+  id: string
+  date: string
+  status: { type: { state: 'pre' | 'in' | 'post'; name?: string } }
+  competitions: { competitors: EspnCompetitor[] }[]
+}
+interface EspnScoreboard { events: EspnEvent[] }
+
+interface EspnBoxAthlete {
+  didNotPlay?: boolean
+  athlete: { id: string; displayName: string; position?: { abbreviation?: string } }
+  stats: string[]
+}
+interface EspnBoxTeam {
+  team: { abbreviation: string }
+  statistics: { keys?: string[]; names?: string[]; athletes: EspnBoxAthlete[] }[]
+}
+interface EspnSummary {
+  header?: { competitions?: { status?: { type?: { state?: 'pre' | 'in' | 'post'; name?: string } } }[] }
+  boxscore?: { players?: EspnBoxTeam[] }
+}
+
 interface EspnInjuries {
   injuries: { injuries: { status: string; athlete?: { displayName?: string } }[] }[]
 }
@@ -94,9 +126,44 @@ interface EspnInjuries {
 // ---------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------
+const ESPN_TEAM_MAP: Record<string, string> = {
+  GS: 'GSW',
+  NO: 'NOP',
+  NY: 'NYK',
+  SA: 'SAS',
+  UTAH: 'UTA',
+  WSH: 'WAS',
+}
+function normTeam(abbr: string): string {
+  const up = abbr.toUpperCase()
+  return ESPN_TEAM_MAP[up] ?? up
+}
+
+function toNyDate(isoUtc: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(isoUtc))
+}
+
+function nyToday(): string {
+  return toNyDate(new Date().toISOString())
+}
+
+function addDaysYmd(ymd: string, days: number): string {
+  return new Date(Date.parse(ymd + 'T00:00:00Z') + days * 86_400_000).toISOString().slice(0, 10)
+}
+
 export function mapGameStatus(code: number, text?: string): DbStatus {
   if (text && /ppd|postponed/i.test(text)) return 'postponed'
   return code === 3 ? 'final' : code === 2 ? 'live' : 'scheduled'
+}
+
+function mapEspnStatus(state?: string, name?: string): DbStatus {
+  if (name && /postponed/i.test(name)) return 'postponed'
+  return state === 'post' ? 'final' : state === 'in' ? 'live' : 'scheduled'
 }
 
 /** "PT34M12.00S" -> 34.2 */
@@ -107,13 +174,29 @@ export function parseMinutes(iso: string | undefined): number {
   return Math.round(((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) / 60) * 100) / 100
 }
 
-/** NBA CDN position ("G", "F-C", "G-F", "") -> DB positions */
+function parseEspnMinutes(s: string | undefined): number {
+  if (!s) return 0
+  if (s.includes(':')) {
+    const [m, sec] = s.split(':').map(Number)
+    return Math.round(((m || 0) + (sec || 0) / 60) * 100) / 100
+  }
+  return Math.round((Number(s) || 0) * 100) / 100
+}
+
+function parseMadeAtt(s: string | undefined): [number, number] {
+  if (!s || !s.includes('-')) return [0, 0]
+  const [m, a] = s.split('-').map((x) => Math.max(0, Number(x) || 0))
+  return [Math.min(m, a), a]
+}
+
+/** Position string ("PG", "G", "F-C", "G-F") -> DB positions */
 export function mapPositions(pos: string | undefined): string[] {
   const out = new Set<string>()
-  for (const p of (pos ?? '').split('-')) {
-    if (p === 'G') ['PG', 'SG'].forEach((x) => out.add(x))
-    else if (p === 'F') ['SF', 'PF'].forEach((x) => out.add(x))
-    else if (p === 'C') out.add('C')
+  for (const p of (pos ?? '').split(/[-/]/)) {
+    const up = p.trim().toUpperCase()
+    if (['PG', 'SG', 'SF', 'PF', 'C'].includes(up)) out.add(up)
+    else if (up === 'G') ['PG', 'SG'].forEach((x) => out.add(x))
+    else if (up === 'F') ['SF', 'PF'].forEach((x) => out.add(x))
   }
   return [...out]
 }
@@ -141,7 +224,7 @@ function must<T>(r: { data: T | null; error: { message: string } | null }, ctx: 
 }
 
 // ---------------------------------------------------------------
-// Games
+// Shared DB helpers
 // ---------------------------------------------------------------
 interface GameRow {
   nba_game_id: string
@@ -150,6 +233,25 @@ interface GameRow {
   home_team: string
   away_team: string
   status: DbStatus
+}
+
+interface NormalizedStatEntry {
+  personId: number
+  fullName: string
+  team: string
+  positions: string[]
+  fgm: number
+  fga: number
+  ftm: number
+  fta: number
+  tpm: number
+  pts: number
+  reb: number
+  ast: number
+  stl: number
+  blk: number
+  tov: number
+  minutes: number
 }
 
 async function upsertGames(sb: SupabaseClient, rows: GameRow[]): Promise<Map<string, string>> {
@@ -164,131 +266,270 @@ async function upsertGames(sb: SupabaseClient, rows: GameRow[]): Promise<Map<str
   return map
 }
 
-export async function syncSchedule(sb: SupabaseClient, log = console.log): Promise<number> {
-  const data = await fetchJson<Schedule>(URLS.schedule)
-  const rows: GameRow[] = []
-  for (const d of data.leagueSchedule.gameDates) {
-    for (const g of d.games) {
-      if (!g.homeTeam.teamTricode || !g.awayTeam.teamTricode) continue // TBD playoff slots
-      rows.push({
-        nba_game_id: g.gameId,
-        game_date: g.gameDateEst.slice(0, 10),
-        start_time_utc: g.gameDateTimeUTC,
-        home_team: g.homeTeam.teamTricode,
-        away_team: g.awayTeam.teamTricode,
-        status: mapGameStatus(g.gameStatus, g.gameStatusText),
+async function saveStatEntries(
+  sb: SupabaseClient,
+  dbGameId: string,
+  entries: NormalizedStatEntry[],
+): Promise<number> {
+  if (!entries.length) return 0
+
+  // Resolve existing players by nba_person_id OR normalized name (bridges NBA IDs <-> ESPN IDs)
+  const allPlayers = must(
+    await sb.from('players').select('id, nba_person_id, full_name, nba_team'),
+    'select players',
+  ) as { id: string; nba_person_id: number; full_name: string; nba_team: string | null }[]
+
+  const byPersonId = new Map(allPlayers.map((p) => [p.nba_person_id, p]))
+  const byName = new Map(allPlayers.map((p) => [normName(p.full_name), p]))
+  const resolved = new Map<number, { id: string; nba_team: string | null }>()
+
+  const toInsert: { nba_person_id: number; full_name: string; nba_team: string; positions: string[] }[] = []
+  for (const e of entries) {
+    const hit = byPersonId.get(e.personId) ?? byName.get(normName(e.fullName))
+    if (hit) {
+      resolved.set(e.personId, hit)
+    } else {
+      toInsert.push({
+        nba_person_id: e.personId,
+        full_name: e.fullName,
+        nba_team: e.team,
+        positions: e.positions,
       })
     }
   }
-  await upsertGames(sb, rows)
-  log(`[schedule] upserted ${rows.length} games`)
-  return rows.length
-}
 
-// ---------------------------------------------------------------
-// Boxscores
-// ---------------------------------------------------------------
-async function syncBoxscore(
-  sb: SupabaseClient,
-  nbaGameId: string,
-  dbGameId: string,
-  log: (m: string) => void,
-): Promise<number> {
-  const { game } = await fetchJson<Boxscore>(URLS.boxscore(nbaGameId))
-  const status = mapGameStatus(game.gameStatus, game.gameStatusText)
-  must(await sb.from('nba_games').update({ status }).eq('id', dbGameId), 'update game status')
-
-  const entries: { p: BoxPlayer; team: string }[] = []
-  for (const t of [game.homeTeam, game.awayTeam]) {
-    for (const p of t.players ?? []) {
-      const s = p.statistics
-      if (!s) continue
-      if (parseMinutes(s.minutes) <= 0 && !(s.fieldGoalsAttempted > 0)) continue // DNP
-      entries.push({ p, team: t.teamTricode })
-    }
-  }
-  if (!entries.length) return 0
-
-  // resolve / create players
-  const ids = entries.map((e) => e.p.personId)
-  const existing = must(
-    await sb.from('players').select('id, nba_person_id, nba_team').in('nba_person_id', ids),
-    'select players',
-  ) as { id: string; nba_person_id: number; nba_team: string | null }[]
-  const byPerson = new Map(existing.map((x) => [x.nba_person_id, x]))
-
-  const missing = entries.filter((e) => !byPerson.has(e.p.personId))
-  if (missing.length) {
+  if (toInsert.length) {
     const inserted = must(
       await sb
         .from('players')
-        .upsert(
-          missing.map((e) => ({
-            nba_person_id: e.p.personId,
-            full_name: e.p.name,
-            nba_team: e.team,
-            positions: mapPositions(e.p.position),
-          })),
-          { onConflict: 'nba_person_id' },
-        )
+        .upsert(toInsert, { onConflict: 'nba_person_id' })
         .select('id, nba_person_id, nba_team'),
       'insert players',
     ) as { id: string; nba_person_id: number; nba_team: string | null }[]
-    inserted.forEach((x) => byPerson.set(x.nba_person_id, x))
+    inserted.forEach((x) => resolved.set(x.nba_person_id, { id: x.id, nba_team: x.nba_team }))
   }
 
-  // keep real team current (trades) — lock logic relies on players.nba_team
+  // Keep real team current for roster lock checks
   for (const e of entries) {
-    const row = byPerson.get(e.p.personId)
+    const row = resolved.get(e.personId)
     if (row && row.nba_team !== e.team) {
       must(await sb.from('players').update({ nba_team: e.team }).eq('id', row.id), 'update team')
       row.nba_team = e.team
     }
   }
 
-  const stats = entries.map(({ p }) => {
-    const s = p.statistics
-    return {
-      player_id: byPerson.get(p.personId)!.id,
-      game_id: dbGameId,
-      fgm: s.fieldGoalsMade,
-      fga: s.fieldGoalsAttempted,
-      ftm: s.freeThrowsMade,
-      fta: s.freeThrowsAttempted,
-      tpm: s.threePointersMade,
-      pts: s.points,
-      reb: s.reboundsTotal,
-      ast: s.assists,
-      stl: s.steals,
-      blk: s.blocks,
-      tov: s.turnovers,
-      minutes: parseMinutes(s.minutes),
-    }
-  })
+  const stats = entries.map((e) => ({
+    player_id: resolved.get(e.personId)!.id,
+    game_id: dbGameId,
+    fgm: e.fgm,
+    fga: e.fga,
+    ftm: e.ftm,
+    fta: e.fta,
+    tpm: e.tpm,
+    pts: e.pts,
+    reb: e.reb,
+    ast: e.ast,
+    stl: e.stl,
+    blk: e.blk,
+    tov: e.tov,
+    minutes: e.minutes,
+  }))
   must(await sb.from('player_game_stats').upsert(stats, { onConflict: 'player_id,game_id' }), 'upsert stats')
-  log(`[boxscore] ${nbaGameId} (${status}) -> ${stats.length} stat lines`)
   return stats.length
 }
 
+// ---------------------------------------------------------------
+// Schedule sync (NBA CDN -> fallback next 14 days via ESPN)
+// ---------------------------------------------------------------
+export async function syncSchedule(sb: SupabaseClient, log = console.log): Promise<number> {
+  try {
+    const data = await fetchJson<Schedule>(URLS.schedule, NBA_HEADERS)
+    const rows: GameRow[] = []
+    for (const d of data.leagueSchedule.gameDates) {
+      for (const g of d.games) {
+        if (!g.homeTeam.teamTricode || !g.awayTeam.teamTricode) continue
+        rows.push({
+          nba_game_id: g.gameId,
+          game_date: g.gameDateEst.slice(0, 10),
+          start_time_utc: g.gameDateTimeUTC,
+          home_team: g.homeTeam.teamTricode,
+          away_team: g.awayTeam.teamTricode,
+          status: mapGameStatus(g.gameStatus, g.gameStatusText),
+        })
+      }
+    }
+    await upsertGames(sb, rows)
+    log(`[schedule/nba] upserted ${rows.length} games`)
+    return rows.length
+  } catch (e) {
+    log(`[schedule/nba] failed (${(e as Error).message}), falling back to ESPN 14-day schedule`)
+    const today = nyToday()
+    let total = 0
+    for (let i = -2; i <= 14; i++) {
+      const ymd = addDaysYmd(today, i).replaceAll('-', '')
+      const rows = await fetchEspnDayGames(ymd)
+      if (rows.length) {
+        await upsertGames(sb, rows)
+        total += rows.length
+      }
+    }
+    log(`[schedule/espn] upserted ${total} games`)
+    return total
+  }
+}
+
+// ---------------------------------------------------------------
+// ESPN Scoreboard & Boxscore
+// ---------------------------------------------------------------
+async function fetchEspnDayGames(yyyymmdd?: string): Promise<GameRow[]> {
+  const data = await fetchJson<EspnScoreboard>(URLS.espnScoreboard(yyyymmdd))
+  const rows: GameRow[] = []
+  for (const ev of data.events ?? []) {
+    const comp = ev.competitions?.[0]
+    const home = comp?.competitors?.find((c) => c.homeAway === 'home')
+    const away = comp?.competitors?.find((c) => c.homeAway === 'away')
+    if (!home || !away) continue
+    rows.push({
+      nba_game_id: `ESPN_${ev.id}`,
+      game_date: toNyDate(ev.date),
+      start_time_utc: ev.date,
+      home_team: normTeam(home.team.abbreviation),
+      away_team: normTeam(away.team.abbreviation),
+      status: mapEspnStatus(ev.status?.type?.state, ev.status?.type?.name),
+    })
+  }
+  return rows
+}
+
+async function syncEspnBoxscore(
+  sb: SupabaseClient,
+  nbaGameId: string,
+  dbGameId: string,
+  log: (m: string) => void,
+): Promise<number> {
+  const eventId = nbaGameId.replace(/^ESPN_/, '')
+  const data = await fetchJson<EspnSummary>(URLS.espnSummary(eventId))
+  const st = data.header?.competitions?.[0]?.status?.type
+  const status = mapEspnStatus(st?.state, st?.name)
+  must(await sb.from('nba_games').update({ status }).eq('id', dbGameId), 'update game status')
+
+  const entries: NormalizedStatEntry[] = []
+  for (const teamBlock of data.boxscore?.players ?? []) {
+    const team = normTeam(teamBlock.team.abbreviation)
+    const statGroup = teamBlock.statistics?.[0]
+    if (!statGroup) continue
+    const cols = statGroup.names ?? statGroup.keys ?? []
+    const idx = (name: string) => cols.indexOf(name)
+
+    for (const ath of statGroup.athletes ?? []) {
+      if (ath.didNotPlay || !ath.stats?.length) continue
+      const minutes = parseEspnMinutes(ath.stats[idx('MIN')])
+      const [fgm, fga] = parseMadeAtt(ath.stats[idx('FG')])
+      if (minutes <= 0 && fga <= 0) continue
+      const [tpm] = parseMadeAtt(ath.stats[idx('3PT')])
+      const [ftm, fta] = parseMadeAtt(ath.stats[idx('FT')])
+
+      entries.push({
+        personId: Number(ath.athlete.id),
+        fullName: ath.athlete.displayName,
+        team,
+        positions: mapPositions(ath.athlete.position?.abbreviation),
+        fgm,
+        fga,
+        ftm,
+        fta,
+        tpm,
+        pts: Math.max(0, Number(ath.stats[idx('PTS')]) || 0),
+        reb: Math.max(0, Number(ath.stats[idx('REB')]) || 0),
+        ast: Math.max(0, Number(ath.stats[idx('AST')]) || 0),
+        stl: Math.max(0, Number(ath.stats[idx('STL')]) || 0),
+        blk: Math.max(0, Number(ath.stats[idx('BLK')]) || 0),
+        tov: Math.max(0, Number(ath.stats[idx('TO')]) || 0),
+        minutes,
+      })
+    }
+  }
+
+  const saved = await saveStatEntries(sb, dbGameId, entries)
+  log(`[boxscore/espn] ${nbaGameId} (${status}) -> ${saved} stat lines`)
+  return saved
+}
+
+// ---------------------------------------------------------------
+// NBA CDN Boxscore
+// ---------------------------------------------------------------
+async function syncNbaBoxscore(
+  sb: SupabaseClient,
+  nbaGameId: string,
+  dbGameId: string,
+  log: (m: string) => void,
+): Promise<number> {
+  const { game } = await fetchJson<Boxscore>(URLS.boxscore(nbaGameId), NBA_HEADERS)
+  const status = mapGameStatus(game.gameStatus, game.gameStatusText)
+  must(await sb.from('nba_games').update({ status }).eq('id', dbGameId), 'update game status')
+
+  const entries: NormalizedStatEntry[] = []
+  for (const t of [game.homeTeam, game.awayTeam]) {
+    for (const p of t.players ?? []) {
+      const s = p.statistics
+      if (!s) continue
+      const minutes = parseMinutes(s.minutes)
+      if (minutes <= 0 && !(s.fieldGoalsAttempted > 0)) continue
+      entries.push({
+        personId: p.personId,
+        fullName: p.name,
+        team: t.teamTricode,
+        positions: mapPositions(p.position),
+        fgm: s.fieldGoalsMade,
+        fga: s.fieldGoalsAttempted,
+        ftm: s.freeThrowsMade,
+        fta: s.freeThrowsAttempted,
+        tpm: s.threePointersMade,
+        pts: s.points,
+        reb: s.reboundsTotal,
+        ast: s.assists,
+        stl: s.steals,
+        blk: s.blocks,
+        tov: s.turnovers,
+        minutes,
+      })
+    }
+  }
+
+  const saved = await saveStatEntries(sb, dbGameId, entries)
+  log(`[boxscore/nba] ${nbaGameId} (${status}) -> ${saved} stat lines`)
+  return saved
+}
+
+// ---------------------------------------------------------------
+// Games sync orchestrator (NBA CDN -> ESPN fallback)
+// ---------------------------------------------------------------
 export async function syncGames(sb: SupabaseClient, log = console.log) {
-  // 1. today's scoreboard
-  const { scoreboard } = await fetchJson<Scoreboard>(URLS.scoreboard)
-  const rows: GameRow[] = scoreboard.games.map((g) => ({
-    nba_game_id: g.gameId,
-    game_date: scoreboard.gameDate,
-    start_time_utc: g.gameTimeUTC,
-    home_team: g.homeTeam.teamTricode,
-    away_team: g.awayTeam.teamTricode,
-    status: mapGameStatus(g.gameStatus, g.gameStatusText),
-  }))
-  const idMap = await upsertGames(sb, rows)
-  log(`[scoreboard] ${scoreboard.gameDate}: ${rows.length} games`)
+  let rows: GameRow[] = []
+  const targets = new Map<string, string>()
 
-  const targets = new Map<string, string>() // nba_game_id -> db id
-  for (const g of scoreboard.games) if (g.gameStatus >= 2) targets.set(g.gameId, idMap.get(g.gameId)!)
+  try {
+    const { scoreboard } = await fetchJson<Scoreboard>(URLS.scoreboard, NBA_HEADERS)
+    rows = scoreboard.games.map((g) => ({
+      nba_game_id: g.gameId,
+      game_date: scoreboard.gameDate,
+      start_time_utc: g.gameTimeUTC,
+      home_team: g.homeTeam.teamTricode,
+      away_team: g.awayTeam.teamTricode,
+      status: mapGameStatus(g.gameStatus, g.gameStatusText),
+    }))
+    const idMap = await upsertGames(sb, rows)
+    log(`[scoreboard/nba] ${scoreboard.gameDate}: ${rows.length} games`)
+    for (const g of scoreboard.games) if (g.gameStatus >= 2) targets.set(g.gameId, idMap.get(g.gameId)!)
+  } catch (e) {
+    log(`[scoreboard/nba] failed (${(e as Error).message}), using ESPN scoreboard`)
+    rows = await fetchEspnDayGames()
+    const idMap = await upsertGames(sb, rows)
+    log(`[scoreboard/espn] ${rows.length} games`)
+    for (const r of rows) if (r.status === 'live' || r.status === 'final') targets.set(r.nba_game_id, idMap.get(r.nba_game_id)!)
+  }
 
-  // 2. games that already started but aren't final in DB (scoreboard rolls over at day change,
-  //    so late games from "yesterday" would otherwise never get final stats)
+  // Also check started-but-not-final games from the past 3 days
   const pending = must(
     await sb
       .from('nba_games')
@@ -304,16 +545,18 @@ export async function syncGames(sb: SupabaseClient, log = console.log) {
   let lines = 0
   for (const [nbaId, dbId] of targets) {
     try {
-      lines += await syncBoxscore(sb, nbaId, dbId, log)
+      lines += nbaId.startsWith('ESPN_')
+        ? await syncEspnBoxscore(sb, nbaId, dbId, log)
+        : await syncNbaBoxscore(sb, nbaId, dbId, log)
     } catch (e) {
-      log(`[boxscore] ${nbaId} failed: ${(e as Error).message}`) // not-yet-published boxscore etc.
+      log(`[boxscore] ${nbaId} failed: ${(e as Error).message}`)
     }
   }
   return { games: rows.length, boxscores: targets.size, statLines: lines }
 }
 
 // ---------------------------------------------------------------
-// Injuries (ESPN) — matched by normalized name (ESPN ids != NBA ids)
+// Injuries (ESPN)
 // ---------------------------------------------------------------
 function mapInjury(espn: string): 'OUT' | 'DTD' | null {
   const s = espn.toLowerCase()
@@ -333,7 +576,7 @@ export async function syncInjuries(sb: SupabaseClient, log = console.log) {
     }
   }
   if (injured.size === 0) {
-    log('[injuries] ESPN returned empty list, skipping (avoid wiping statuses)')
+    log('[injuries] ESPN returned empty list, skipping')
     return { out: 0, dtd: 0, healthy: 0 }
   }
 
@@ -343,7 +586,6 @@ export async function syncInjuries(sb: SupabaseClient, log = console.log) {
     status: string
   }[]
 
-  // name collisions -> ambiguous, skip
   const count = new Map<string, number>()
   players.forEach((p) => count.set(normName(p.full_name), (count.get(normName(p.full_name)) ?? 0) + 1))
 
@@ -352,7 +594,6 @@ export async function syncInjuries(sb: SupabaseClient, log = console.log) {
     const key = normName(p.full_name)
     if (count.get(key)! > 1) continue
     const next = injured.get(key) ?? 'ACTIVE'
-    // 'INJ' is reserved for manual long-term designation; don't overwrite with ACTIVE-only logic
     if (p.status !== next) buckets[next].push(p.id)
   }
   for (const [status, ids] of Object.entries(buckets)) {
@@ -368,10 +609,10 @@ export async function syncInjuries(sb: SupabaseClient, log = console.log) {
 // Orchestrator
 // ---------------------------------------------------------------
 export interface SyncOptions {
-  schedule?: boolean // full-season schedule
-  games?: boolean // default true
-  injuries?: boolean // default true
-  materialize?: boolean // default true: carry lineups forward 7 days
+  schedule?: boolean
+  games?: boolean
+  injuries?: boolean
+  materialize?: boolean
   log?: (m: string) => void
 }
 
