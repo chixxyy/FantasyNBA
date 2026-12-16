@@ -152,11 +152,11 @@ async function handleDrop(playerId: string, playerName: string) {
           :disabled="store.loading || store.saving"
           @click="store.autoArrangeWeek"
         >
-          ⚡ 智能安排先發
+          智能安排先發
         </button>
         <button
           type="button"
-          class="btn-ghost !border-red-300 !py-1.5 !text-red-600 hover:!bg-red-50"
+          class="inline-flex items-center justify-center rounded border border-red-600 bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="store.loading || store.saving"
           @click="showDropModal = true"
         >
