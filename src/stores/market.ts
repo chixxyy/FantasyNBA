@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { nowMs } from '@/lib/clock'
-import { nyToday } from '@/lib/dates'
+import { mondayOf, nyToday } from '@/lib/dates'
 import { errMsg } from '@/lib/errors'
 import { isLocked } from '@/lib/roster'
 import type { CatKey } from '@/lib/stats'
@@ -52,7 +52,12 @@ export const useMarketStore = defineStore('market', () => {
   const adding = ref(false)
 
   const mine = ref<MyPlayer[]>([])
+  const weeklyAdds = ref(0)
   const isFull = computed(() => mine.value.length >= (league.league?.roster_max ?? 15))
+  const weeklyLimit = computed(() => league.league?.weekly_transaction_limit ?? null)
+  const remainingAdds = computed(() =>
+    weeklyLimit.value === null ? null : Math.max(0, weeklyLimit.value - weeklyAdds.value),
+  )
   let seq = 0
 
   async function fetchPlayers() {
@@ -106,18 +111,27 @@ export const useMarketStore = defineStore('market', () => {
     const team = league.team
     if (!team) return
     const today = nyToday()
+    const weekStart = mondayOf(today)
     await supabase.rpc('materialize_my_roster', { p_team_id: team.id, p_date: today })
-    const [r, g] = await Promise.all([
+    const [r, g, tx] = await Promise.all([
       supabase
         .from('daily_rosters')
         .select('slot_position, player:players(*)')
         .eq('team_id', team.id)
         .eq('game_date', today),
       supabase.from('nba_games').select('*').eq('game_date', today),
+      supabase
+        .from('transactions')
+        .select('id', { count: 'exact', head: true })
+        .eq('team_id', team.id)
+        .eq('type', 'add')
+        .gte('game_date', weekStart),
     ])
     if (r.error) throw r.error
     if (g.error) throw g.error
+    if (tx.error) throw tx.error
     const games = g.data as Game[]
+    weeklyAdds.value = tx.count ?? 0
     mine.value = (r.data as unknown as { slot_position: string; player: Player }[]).map((x) => ({
       player: x.player,
       slot: x.slot_position,
@@ -158,6 +172,7 @@ export const useMarketStore = defineStore('market', () => {
 
   return {
     search, position, period, sortKey, desc, page, players, hasMore, loading, error, notice,
-    adding, mine, isFull, init, fetchPlayers, refilter, setSort, goPage, loadMine, addPlayer,
+    adding, mine, isFull, weeklyAdds, weeklyLimit, remainingAdds,
+    init, fetchPlayers, refilter, setSort, goPage, loadMine, addPlayer,
   }
 })

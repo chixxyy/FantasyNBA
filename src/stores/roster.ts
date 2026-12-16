@@ -261,9 +261,99 @@ export const useRosterStore = defineStore('roster', () => {
     }
   }
 
+  async function autoArrangeWeek() {
+    const team = league.team
+    if (!team || !draftReady.value) return
+    const ptsById: Record<string, number> = {}
+    for (const [id, st] of Object.entries(stats.value)) {
+      if (st?.pts !== undefined) ptsById[id] = st.pts
+    }
+
+    const baseToday = today.value
+    const targetDates = Array.from({ length: 8 }, (_, i) => addDays(baseToday, i))
+
+    selectedId.value = null
+    error.value = null
+    notice.value = null
+    saving.value = true
+
+    try {
+      // 1. Fetch only dates not already in dayCache (parallel)
+      const missingDates = targetDates.filter((d) => !dayCache.has(`${team.id}|${d}`))
+      if (missingDates.length) {
+        const fetched = await Promise.all(
+          missingDates.map(async (d) => {
+            const { data, error: e } = await supabase.rpc('get_my_roster_bundle', {
+              p_team_id: team.id,
+              p_date: d,
+            })
+            if (e) throw e
+            const bundle = data as {
+              rows: { slot_position: string; slot_index: number; player: Player }[]
+              games: Game[]
+            }
+            return {
+              d,
+              rows: (bundle.rows ?? []).map((x) => ({
+                player: x.player,
+                slot: x.slot_position,
+                index: x.slot_index,
+              })),
+              games: bundle.games ?? [],
+            }
+          }),
+        )
+        for (const item of fetched) {
+          dayCache.set(`${team.id}|${item.d}`, { rows: item.rows, games: item.games })
+        }
+      }
+
+      // 2. Compute optimal lineup per day; only save dates that actually changed
+      const updates: { d: string; next: RosterRow[]; games: Game[] }[] = []
+      for (const d of targetDates) {
+        const cached = dayCache.get(`${team.id}|${d}`)
+        if (!cached || !cached.rows.length) continue
+        const next = computeAutoLineup(cached.rows, slotDefs.value, cached.games, nowMs.value, ptsById)
+        const prevMap = new Map(cached.rows.map((r) => [r.player.id, slotKey(r.slot, r.index)]))
+        const changed = next.some((r) => prevMap.get(r.player.id) !== slotKey(r.slot, r.index))
+        if (changed) updates.push({ d, next, games: cached.games })
+      }
+
+      if (!updates.length) {
+        notice.value = '今日起未來 7 天都已經是最佳先發陣容！'
+        return
+      }
+
+      await Promise.all(
+        updates.map(async ({ d, next, games: g }) => {
+          const { error: e } = await supabase.rpc('save_lineup', {
+            p_team_id: team.id,
+            p_date: d,
+            p_lineup: next.map((r) => ({ player_id: r.player.id, slot_position: r.slot, slot_index: r.index })),
+          })
+          if (e) throw e
+          dayCache.set(`${team.id}|${d}`, { rows: next, games: g })
+        }),
+      )
+
+      // Refresh current view from updated cache
+      const cur = dayCache.get(`${team.id}|${date.value}`)
+      if (cur) {
+        rows.value = cur.rows
+        games.value = cur.games
+      }
+      notice.value = `已完成今日與未來 7 天智能排陣（共更新 ${updates.length} 天）。`
+    } catch (e) {
+      error.value = errMsg(e)
+      await load(true)
+    } finally {
+      saving.value = false
+    }
+  }
+
   return {
     date, rows, games, stats, statMode, selectedId, loading, saving, error, notice,
     today, maxDate, readOnly, draftReady, slotDefs, rowByKey, legalTargets,
-    locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick, autoArrange,
+    locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick, autoArrange, autoArrangeWeek,
   }
 })

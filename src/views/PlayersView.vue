@@ -72,6 +72,17 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
           {{ p.label }}
         </button>
       </div>
+      <span
+        v-if="store.weeklyLimit !== null"
+        class="rounded border px-2.5 py-1 text-xs font-medium"
+        :class="
+          store.remainingAdds === 0
+            ? 'border-red-300 bg-red-50 text-red-700'
+            : 'border-gray-300 bg-white text-gray-700'
+        "
+      >
+        本週簽約：{{ store.weeklyAdds }} / {{ store.weeklyLimit }}（剩 {{ store.remainingAdds }} 次）
+      </span>
     </div>
 
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
@@ -94,7 +105,13 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
         <tbody>
           <tr v-for="p in store.players" :key="p.id" class="bg-white hover:bg-gray-50">
             <td class="sticky left-0 z-10 bg-inherit text-center">
-              <button class="btn-primary !px-2 !py-0.5" :disabled="store.adding" @click="onAdd(p)">+ 簽入</button>
+              <button
+                class="btn-primary !px-2 !py-0.5"
+                :disabled="store.adding || store.remainingAdds === 0"
+                @click="onAdd(p)"
+              >
+                + 簽入
+              </button>
             </td>
             <td class="sticky left-14 z-10 bg-inherit sm:left-16"><PlayerCell :player="p" /></td>
             <td class="stat">{{ p.gp }}</td>

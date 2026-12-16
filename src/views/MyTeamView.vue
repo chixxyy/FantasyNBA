@@ -119,9 +119,9 @@ function gameInfo(def: SlotDef) {
         type="button"
         class="btn-primary !py-1.5"
         :disabled="store.loading || store.saving"
-        @click="store.autoArrange"
+        @click="store.autoArrangeWeek"
       >
-        ⚡ 自動排先發
+        ⚡ 智能安排先發
       </button>
     </div>
 

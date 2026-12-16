@@ -51,6 +51,7 @@ export const useMatchupStore = defineStore('matchup', () => {
   const selectedId = ref<string | null>(null)
   const scores = ref<MatchupScores | null>(null)
   const detail = ref<Record<string, DetailDay[]>>({})
+  const addsByTeam = ref<Record<string, number>>({})
   const loading = ref(false)
   const error = ref(null as string | null)
 
@@ -109,12 +110,32 @@ export const useMatchupStore = defineStore('matchup', () => {
       const { data: sc, error: e2 } = await supabase.rpc('get_weekly_matchup_scores', { p_matchup_id: m.id })
       if (e2) throw e2
       scores.value = sc as MatchupScores
-      await loadDetail(m.week_start, m.week_end, [m.team_a_id, m.team_b_id])
+      await Promise.all([
+        loadDetail(m.week_start, m.week_end, [m.team_a_id, m.team_b_id]),
+        loadWeeklyAdds(m.week_start, m.week_end, [m.team_a_id, m.team_b_id]),
+      ])
     } catch (e) {
       error.value = errMsg(e)
     } finally {
       loading.value = false
     }
+  }
+
+  async function loadWeeklyAdds(ws: string, we: string, teamIds: string[]) {
+    const { data, error: e } = await supabase
+      .from('transactions')
+      .select('team_id')
+      .in('team_id', teamIds)
+      .eq('type', 'add')
+      .gte('game_date', ws)
+      .lte('game_date', we)
+    if (e) throw e
+    const map: Record<string, number> = {}
+    for (const id of teamIds) map[id] = 0
+    for (const row of (data ?? []) as { team_id: string }[]) {
+      map[row.team_id] = (map[row.team_id] ?? 0) + 1
+    }
+    addsByTeam.value = map
   }
 
   async function loadDetail(ws: string, we: string, teamIds: string[]) {
@@ -176,5 +197,5 @@ export const useMatchupStore = defineStore('matchup', () => {
     return { line, cats: lineToCats(line) }
   }
 
-  return { weeks, selectedId, scores, view, detail, loading, error, load, totalOf, now: nowMs }
+  return { weeks, selectedId, scores, view, detail, addsByTeam, loading, error, load, totalOf, now: nowMs }
 })

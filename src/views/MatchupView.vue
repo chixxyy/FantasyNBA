@@ -3,10 +3,20 @@ import { computed, onMounted, ref, watch } from 'vue'
 import PlayerCell from '@/components/PlayerCell.vue'
 import { fmtDay, nyToday } from '@/lib/dates'
 import { CATS, fmtStat, lineToCats, type StatLine } from '@/lib/stats'
+import { useLeagueStore } from '@/stores/league'
 import { useMatchupStore } from '@/stores/matchup'
 
+const lg = useLeagueStore()
 const store = useMatchupStore()
 onMounted(() => store.load())
+
+const weeklyLimit = computed(() => lg.league?.weekly_transaction_limit ?? null)
+function addsLabel(teamId: string): string {
+  const used = store.addsByTeam[teamId] ?? 0
+  if (weeklyLimit.value === null) return `本週已簽 ${used} 次`
+  const left = Math.max(0, weeklyLimit.value - used)
+  return `簽約 ${used}/${weeklyLimit.value}（剩 ${left}）`
+}
 
 const v = computed(() => store.view)
 const byKey = computed(() => new Map((v.value?.cats ?? []).map((c) => [c.key, c])))
@@ -78,6 +88,10 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
           <span class="stat !text-xl text-brand sm:!text-2xl">{{ v.leftWins }} - {{ v.rightWins }}</span>
           <span class="truncate">{{ v.right.name }}</span>
           <span class="text-xs font-normal text-gray-500 sm:text-sm">({{ v.ties }} 平)</span>
+        </div>
+        <div class="mt-1.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-gray-500">
+          <span>{{ v.left.name }}：{{ addsLabel(v.left.id) }}</span>
+          <span>{{ v.right.name }}：{{ addsLabel(v.right.id) }}</span>
         </div>
       </section>
 
