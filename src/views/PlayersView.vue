@@ -3,8 +3,10 @@ import { onMounted, ref, watch } from 'vue'
 import AddDropModal from '@/components/AddDropModal.vue'
 import PlayerCell from '@/components/PlayerCell.vue'
 import { CATS, fmtStat } from '@/lib/stats'
+import { useLeagueStore } from '@/stores/league'
 import { useMarketStore, type FreeAgent, type Period, type SortKey } from '@/stores/market'
 
+const lg = useLeagueStore()
 const store = useMarketStore()
 const positions = ['', 'PG', 'SG', 'SF', 'PF', 'C']
 const periods: { key: Period; label: string }[] = [
@@ -27,12 +29,11 @@ watch([() => store.position, () => store.period, () => store.scheduleFilter], ()
 
 const pending = ref<FreeAgent | null>(null)
 
-async function onAdd(p: FreeAgent) {
-  if (store.isFull) pending.value = p
-  else await store.addPlayer(p.id, null)
+function onAdd(p: FreeAgent) {
+  pending.value = p
 }
 
-async function confirmDrop(dropId: string) {
+async function confirmSign(dropId: string | null) {
   if (!pending.value) return
   const ok = await store.addPlayer(pending.value.id, dropId)
   if (ok) pending.value = null
@@ -134,7 +135,7 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
                 :disabled="store.adding || store.remainingAdds === 0"
                 @click="onAdd(p)"
               >
-                + 簽入
+                簽約
               </button>
             </td>
             <td class="sticky left-14 z-10 bg-inherit sm:left-16"><PlayerCell :player="p" /></td>
@@ -160,8 +161,10 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
       v-if="pending"
       :target="pending"
       :roster="store.mine"
+      :is-full="store.isFull"
+      :roster-max="lg.league?.roster_max ?? 15"
       :busy="store.adding"
-      @confirm="confirmDrop"
+      @confirm="confirmSign"
       @cancel="pending = null"
     />
   </div>
