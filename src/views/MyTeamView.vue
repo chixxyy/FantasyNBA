@@ -27,6 +27,12 @@ const visibleSlots = computed(() => {
   return store.slotDefs
 })
 
+const injuredStarters = computed(() =>
+  store.rows.filter(
+    (r) => isStarterSlot(r.slot) && (r.player.status === 'OUT' || r.player.status === 'INJ'),
+  ),
+)
+
 const modes: { key: StatMode; label: string }[] = [
   { key: 'season', label: '賽季平均' },
   { key: 'l7', label: '近 7 天' },
@@ -127,6 +133,13 @@ function gameInfo(def: SlotDef) {
 
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
     <p v-if="store.notice" class="rounded bg-green-50 px-3 py-2 text-xs text-green-800">{{ store.notice }}</p>
+    <p
+      v-if="!store.readOnly && injuredStarters.length"
+      class="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+    >
+      ⚠️ 先發中有 {{ injuredStarters.length }} 位傷兵無法出賽（{{ injuredStarters.map((r) => r.player.full_name).join('、') }}），建議移至 IL/BN 或至
+      <RouterLink to="/players" class="font-bold underline">自由市場</RouterLink> 替換。
+    </p>
     <p v-if="store.readOnly" class="text-xs text-gray-500">過去日期僅供檢視，無法調整陣容。</p>
     <p v-else-if="store.selectedId" class="text-xs text-brand">
       請點選黃色高亮格位移動球員（再次點擊目前格位可取消）。
