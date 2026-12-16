@@ -162,7 +162,7 @@ async function respond(tradeId: string, accept: boolean) {
     if (e) throw e
     if (accept) rosterStore.invalidate()
     setNotice(accept ? '交易已完成！換入的球員已放入今日板凳 (BN)。' : '已拒絕該筆交易。')
-    await loadAll()
+    await Promise.all([loadAll(), lg.refreshPendingTrades()])
   } catch (e) {
     error.value = errMsg(e)
     await loadAll()

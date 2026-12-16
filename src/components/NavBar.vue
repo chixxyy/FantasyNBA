@@ -67,10 +67,16 @@ async function logout() {
           v-for="l in links"
           :key="l.to"
           :to="l.to"
-          class="whitespace-nowrap border-b-[3px] border-transparent px-3 py-3 text-sm font-medium text-gray-300 hover:text-white"
+          class="flex items-center gap-1.5 whitespace-nowrap border-b-[3px] border-transparent px-3 py-3 text-sm font-medium text-gray-300 hover:text-white"
           active-class="!border-[#b388ff] !text-white"
         >
-          {{ l.full }}
+          <span>{{ l.full }}</span>
+          <span
+            v-if="l.to === '/trade' && league.pendingTradesCount > 0"
+            class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white"
+          >
+            {{ league.pendingTradesCount }}
+          </span>
         </RouterLink>
       </nav>
 
@@ -114,7 +120,15 @@ async function logout() {
       class="flex flex-1 flex-col items-center justify-center py-1.5 text-[10px] font-medium text-gray-500"
       active-class="!text-brand font-bold"
     >
-      <span class="text-sm leading-none">{{ l.icon }}</span>
+      <span class="relative text-sm leading-none">
+        {{ l.icon }}
+        <span
+          v-if="l.to === '/trade' && league.pendingTradesCount > 0"
+          class="absolute -right-2.5 -top-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold leading-none text-white"
+        >
+          {{ league.pendingTradesCount }}
+        </span>
+      </span>
       <span class="mt-0.5">{{ l.label }}</span>
     </RouterLink>
   </nav>

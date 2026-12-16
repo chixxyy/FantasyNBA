@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from './auth'
 import type { League, Team } from '@/lib/types'
@@ -16,6 +17,8 @@ export const useLeagueStore = defineStore('league', () => {
   const entries = ref<MyEntry[]>([])
   const activeTeamId = ref<string | null>(localStorage.getItem(STORAGE_KEY))
   const loadedFor = ref<string | null>(null)
+  const pendingTradesCount = ref(0)
+  let tradeChannel: RealtimeChannel | null = null
 
   const current = computed(() => entries.value.find((e) => e.team.id === activeTeamId.value) ?? entries.value[0] ?? null)
   const team = computed(() => current.value?.team ?? null)
@@ -63,5 +66,45 @@ export const useLeagueStore = defineStore('league', () => {
     localStorage.setItem(STORAGE_KEY, teamId)
   }
 
-  return { entries, team, league, isCommissioner, ensureLoaded, refresh, selectTeam }
+  async function refreshPendingTrades() {
+    const t = team.value
+    const l = league.value
+    if (!t || !l || l.draft_status !== 'completed') {
+      pendingTradesCount.value = 0
+      return
+    }
+    const { count, error } = await supabase
+      .from('trades')
+      .select('id', { count: 'exact', head: true })
+      .eq('receiver_team_id', t.id)
+      .eq('status', 'pending')
+    if (!error) pendingTradesCount.value = count ?? 0
+  }
+
+  watch(
+    () => [team.value?.id, league.value?.id, league.value?.draft_status] as const,
+    ([tid, lid, ds]) => {
+      if (tradeChannel) {
+        supabase.removeChannel(tradeChannel)
+        tradeChannel = null
+      }
+      if (!tid || !lid || ds !== 'completed') {
+        pendingTradesCount.value = 0
+        return
+      }
+      refreshPendingTrades()
+      tradeChannel = supabase
+        .channel(`trades-badge:${lid}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'trades', filter: `league_id=eq.${lid}` }, () => {
+          refreshPendingTrades()
+        })
+        .subscribe()
+    },
+    { immediate: true },
+  )
+
+  return {
+    entries, team, league, isCommissioner, pendingTradesCount,
+    ensureLoaded, refresh, selectTeam, refreshPendingTrades,
+  }
 })
