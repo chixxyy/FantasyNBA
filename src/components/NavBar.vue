@@ -102,7 +102,7 @@ async function logout() {
     <GuideModal v-if="showGuide" @close="closeGuide" />
   </header>
 
-  <!-- 手機底部固定 Tab Bar -->
+  <!-- 手機底部固定列：登入後為 Tab Bar，未登入為聯絡開發者提示 -->
   <nav
     v-if="auth.user"
     class="fixed inset-x-0 bottom-0 z-30 flex border-t border-gray-200 bg-white/95 backdrop-blur sm:hidden"
@@ -118,4 +118,10 @@ async function logout() {
       <span class="mt-0.5">{{ l.label }}</span>
     </RouterLink>
   </nav>
+  <footer
+    v-else
+    class="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 py-3 text-center text-xs text-gray-500 backdrop-blur sm:hidden"
+  >
+    需要測試號請告知開發者阿文
+  </footer>
 </template>

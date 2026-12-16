@@ -15,9 +15,16 @@ const error = ref('')
 const notice = ref('')
 const busy = ref(false)
 
-function fillMock(n: 1 | 2) {
+const mockAccounts = [
+  { n: 1, label: '阿文', email: 'mock1@fantasy.test' },
+  { n: 2, label: '鹹魚', email: 'mock2@fantasy.test' },
+  { n: 3, label: '測試 3', email: 'mock3@fantasy.test' },
+  { n: 4, label: '測試 4', email: 'mock4@fantasy.test' },
+] as const
+
+function fillMock(emailAddr: string) {
   mode.value = 'signin'
-  email.value = `mock${n}@fantasy.test`
+  email.value = emailAddr
   password.value = 'password123'
   error.value = ''
 }
@@ -48,7 +55,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="mx-auto mt-10 max-w-sm rounded border border-gray-300 bg-white p-5">
+  <div class="mx-auto mt-6 max-w-md rounded border border-gray-300 bg-white p-5 sm:mt-10">
     <div class="mb-4 flex border-b border-gray-200 text-sm font-semibold">
       <button
         type="button"
@@ -85,14 +92,18 @@ async function submit() {
       </button>
     </form>
 
-    <div class="mt-4 space-y-1.5 border-t border-gray-100 pt-3 text-[11px] text-gray-500">
+    <div class="mt-4 space-y-2 border-t border-gray-100 pt-3 text-[11px] text-gray-500">
       <div>測試帳號（密碼皆為 <code>password123</code>）：</div>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" class="rounded border border-gray-300 px-2 py-0.5 hover:bg-gray-50" @click="fillMock(1)">
-          阿文 mock1@fantasy.test
-        </button>
-        <button type="button" class="rounded border border-gray-300 px-2 py-0.5 hover:bg-gray-50" @click="fillMock(2)">
-          鹹魚 mock2@fantasy.test
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          v-for="m in mockAccounts"
+          :key="m.n"
+          type="button"
+          class="flex min-w-0 flex-col items-start rounded border border-gray-300 px-2.5 py-1.5 text-left transition-colors hover:border-brand hover:bg-purple-50/40"
+          @click="fillMock(m.email)"
+        >
+          <span class="font-semibold text-gray-800">{{ m.label }}</span>
+          <span class="w-full truncate text-[10px] text-gray-500">{{ m.email }}</span>
         </button>
       </div>
     </div>
