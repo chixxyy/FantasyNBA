@@ -33,7 +33,18 @@ export const useRosterStore = defineStore('roster', () => {
   const saving = ref(false)
   const error = ref<string | null>(null)
   const notice = ref<string | null>(null)
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined
   let seq = 0
+
+  function setNotice(msg: string | null) {
+    clearTimeout(noticeTimer)
+    notice.value = msg
+    if (msg) {
+      noticeTimer = setTimeout(() => {
+        if (notice.value === msg) notice.value = null
+      }, 3500)
+    }
+  }
 
   // Client-side caches to minimize Supabase API calls
   const dayCache = new Map<string, { rows: RosterRow[]; games: Game[] }>()
@@ -238,7 +249,7 @@ export const useRosterStore = defineStore('roster', () => {
     selectedId.value = null
     error.value = null
     if (!changed) {
-      notice.value = `目前已經是最佳先發陣容（${activeCount} 位先發）。`
+      setNotice(`目前已經是最佳先發陣容（${activeCount} 位先發）。`)
       return
     }
 
@@ -257,7 +268,7 @@ export const useRosterStore = defineStore('roster', () => {
       await load(true)
     } else {
       dayCache.set(`${team.id}|${date.value}`, { rows: next, games: games.value })
-      notice.value = `已自動排好先發陣容（共 ${activeCount} 位先發）。`
+      setNotice(`已自動排好先發陣容（共 ${activeCount} 位先發）。`)
     }
   }
 
@@ -320,7 +331,7 @@ export const useRosterStore = defineStore('roster', () => {
       }
 
       if (!updates.length) {
-        notice.value = '今日起未來 7 天都已經是最佳先發陣容！'
+        setNotice('今日起未來 7 天都已經是最佳先發陣容！')
         return
       }
 
@@ -342,7 +353,7 @@ export const useRosterStore = defineStore('roster', () => {
         rows.value = cur.rows
         games.value = cur.games
       }
-      notice.value = `已完成今日與未來 7 天智能排陣（共更新 ${updates.length} 天）。`
+      setNotice(`已完成今日與未來 7 天智能排陣（共更新 ${updates.length} 天）。`)
     } catch (e) {
       error.value = errMsg(e)
       await load(true)
@@ -352,7 +363,7 @@ export const useRosterStore = defineStore('roster', () => {
   }
 
   return {
-    date, rows, games, stats, statMode, selectedId, loading, saving, error, notice,
+    date, rows, games, stats, statMode, selectedId, loading, saving, error, notice, setNotice,
     today, maxDate, readOnly, draftReady, slotDefs, rowByKey, legalTargets,
     locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick, autoArrange, autoArrangeWeek,
   }

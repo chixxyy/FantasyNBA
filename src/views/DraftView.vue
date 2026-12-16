@@ -314,18 +314,18 @@ function copyCode() {
     <div class="grid gap-4 lg:grid-cols-3">
       <!-- 左側 2/3：可選球員池 -->
       <section class="min-w-0 space-y-2 lg:col-span-2 lg:block" :class="mobileTab === 'pool' ? 'block' : 'hidden'">
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="space-y-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2 sm:space-y-0">
           <input
             v-model="search"
             type="search"
             placeholder="搜尋待選球員…"
-            class="w-full rounded border border-gray-300 bg-white px-3 py-1.5 text-sm sm:w-56"
+            class="w-full rounded border border-gray-300 bg-white px-3 py-1.5 text-xs sm:w-56 sm:text-sm"
           />
-          <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
+          <div class="flex w-full overflow-hidden rounded border border-gray-300 bg-white text-xs sm:w-auto">
             <button
               v-for="p in ['', 'PG', 'SG', 'SF', 'PF', 'C']"
               :key="p"
-              class="px-2.5 py-1.5 font-medium"
+              class="flex-1 py-1.5 text-center font-medium sm:flex-initial sm:px-2.5"
               :class="position === p ? 'bg-nav text-white' : 'hover:bg-gray-100'"
               @click="position = p"
             >

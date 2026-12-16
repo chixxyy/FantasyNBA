@@ -90,8 +90,12 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
           <span class="text-xs font-normal text-gray-500 sm:text-sm">({{ v.ties }} 平)</span>
         </div>
         <div class="mt-1.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-gray-500">
-          <span>{{ v.left.name }}：{{ addsLabel(v.left.id) }}</span>
-          <span>{{ v.right.name }}：{{ addsLabel(v.right.id) }}</span>
+          <span>
+            {{ v.left.name }}：{{ addsLabel(v.left.id) }} · 剩餘 <b class="text-gray-800">{{ store.remainingByTeam[v.left.id] ?? 0 }}</b> 場
+          </span>
+          <span>
+            {{ v.right.name }}：{{ addsLabel(v.right.id) }} · 剩餘 <b class="text-gray-800">{{ store.remainingByTeam[v.right.id] ?? 0 }}</b> 場
+          </span>
         </div>
       </section>
 

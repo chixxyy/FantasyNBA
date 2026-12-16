@@ -52,6 +52,7 @@ export const useMatchupStore = defineStore('matchup', () => {
   const scores = ref<MatchupScores | null>(null)
   const detail = ref<Record<string, DetailDay[]>>({})
   const addsByTeam = ref<Record<string, number>>({})
+  const remainingByTeam = ref<Record<string, number>>({})
   const loading = ref(false)
   const error = ref(null as string | null)
 
@@ -114,11 +115,60 @@ export const useMatchupStore = defineStore('matchup', () => {
         loadDetail(m.week_start, m.week_end, [m.team_a_id, m.team_b_id]),
         loadWeeklyAdds(m.week_start, m.week_end, [m.team_a_id, m.team_b_id]),
       ])
+      await loadRemainingGames(m.week_start, m.week_end, [m.team_a_id, m.team_b_id])
     } catch (e) {
       error.value = errMsg(e)
     } finally {
       loading.value = false
     }
+  }
+
+  async function loadRemainingGames(ws: string, we: string, teamIds: string[]) {
+    const today = nyToday()
+    const out: Record<string, number> = {}
+    for (const id of teamIds) out[id] = 0
+    if (we < today) {
+      remainingByTeam.value = out
+      return
+    }
+    const start = ws > today ? ws : today
+    const { data, error: e } = await supabase
+      .from('nba_games')
+      .select('game_date, home_team, away_team, start_time_utc, status')
+      .gte('game_date', start)
+      .lte('game_date', we)
+      .eq('status', 'scheduled')
+    if (e) throw e
+
+    const now = nowMs.value
+    const teamsOnDay = new Map<string, Set<string>>() // date -> Set<nba_team>
+    for (const g of (data ?? []) as {
+      game_date: string
+      home_team: string
+      away_team: string
+      start_time_utc: string
+    }[]) {
+      if (Date.parse(g.start_time_utc) <= now) continue
+      let set = teamsOnDay.get(g.game_date)
+      if (!set) {
+        set = new Set()
+        teamsOnDay.set(g.game_date, set)
+      }
+      set.add(g.home_team)
+      set.add(g.away_team)
+    }
+
+    for (const tid of teamIds) {
+      for (const day of detail.value[tid] ?? []) {
+        if (day.date < start) continue
+        const set = teamsOnDay.get(day.date)
+        if (!set) continue
+        for (const r of day.rows) {
+          if (r.player.nba_team && set.has(r.player.nba_team)) out[tid]++
+        }
+      }
+    }
+    remainingByTeam.value = out
   }
 
   async function loadWeeklyAdds(ws: string, we: string, teamIds: string[]) {
@@ -197,5 +247,8 @@ export const useMatchupStore = defineStore('matchup', () => {
     return { line, cats: lineToCats(line) }
   }
 
-  return { weeks, selectedId, scores, view, detail, addsByTeam, loading, error, load, totalOf, now: nowMs }
+  return {
+    weeks, selectedId, scores, view, detail, addsByTeam, remainingByTeam,
+    loading, error, load, totalOf, now: nowMs,
+  }
 })

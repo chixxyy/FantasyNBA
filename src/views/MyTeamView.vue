@@ -33,6 +33,16 @@ const injuredStarters = computed(() =>
   ),
 )
 
+const activeStartersCount = computed(() =>
+  store.rows.filter(
+    (r) =>
+      isStarterSlot(r.slot) &&
+      !!findGame(r.player, store.games) &&
+      r.player.status !== 'OUT' &&
+      r.player.status !== 'INJ',
+  ).length,
+)
+
 const modes: { key: StatMode; label: string }[] = [
   { key: 'season', label: '賽季平均' },
   { key: 'l7', label: '近 7 天' },
@@ -83,27 +93,35 @@ function gameInfo(def: SlotDef) {
     </div>
 
     <template v-else>
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
-        <button
-          v-for="g in [
-            { k: 'all', l: '全部 (15)' },
-            { k: 'starters', l: '先發 (10)' },
-            { k: 'bench', l: '板凳 / IL' },
-          ] as const"
-          :key="g.k"
-          class="px-2.5 py-1 font-medium"
-          :class="viewGroup === g.k ? 'bg-brand text-white' : 'hover:bg-gray-100'"
-          @click="viewGroup = g.k"
+    <div class="space-y-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:space-y-0">
+      <div class="flex items-center gap-1.5 sm:w-auto">
+        <div class="flex flex-1 overflow-hidden rounded border border-gray-300 bg-white text-xs sm:flex-initial">
+          <button
+            v-for="g in [
+              { k: 'all', l: '全部 (15)' },
+              { k: 'starters', l: '先發 (10)' },
+              { k: 'bench', l: '板凳 / IL' },
+            ] as const"
+            :key="g.k"
+            class="flex-1 py-1.5 text-center font-medium sm:flex-initial sm:px-2.5"
+            :class="viewGroup === g.k ? 'bg-brand text-white' : 'hover:bg-gray-100'"
+            @click="viewGroup = g.k"
+          >
+            {{ g.l }}
+          </button>
+        </div>
+        <span
+          v-if="store.rows.length"
+          class="shrink-0 rounded border border-gray-300 bg-white px-2 py-1.5 text-[11px] font-medium text-gray-700"
         >
-          {{ g.l }}
-        </button>
+          出賽 <b class="text-brand">{{ activeStartersCount }}</b>/10
+        </span>
       </div>
-      <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
+      <div class="flex w-full overflow-hidden rounded border border-gray-300 bg-white text-xs sm:w-auto">
         <button
           v-for="m in modes"
           :key="m.key"
-          class="px-2 py-1 font-medium sm:px-2.5 sm:py-1.5"
+          class="flex-1 py-1.5 text-center font-medium sm:flex-initial sm:px-2.5"
           :class="store.statMode === m.key ? 'bg-nav text-white' : 'hover:bg-gray-100'"
           @click="store.setStatMode(m.key)"
         >
@@ -132,7 +150,13 @@ function gameInfo(def: SlotDef) {
     </div>
 
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
-    <p v-if="store.notice" class="rounded bg-green-50 px-3 py-2 text-xs text-green-800">{{ store.notice }}</p>
+    <div
+      v-if="store.notice"
+      class="flex items-center justify-between gap-2 rounded bg-green-50 px-3 py-2 text-xs text-green-800"
+    >
+      <span>{{ store.notice }}</span>
+      <button type="button" class="text-green-700 hover:text-green-900" @click="store.setNotice(null)">✕</button>
+    </div>
     <p
       v-if="!store.readOnly && injuredStarters.length"
       class="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"

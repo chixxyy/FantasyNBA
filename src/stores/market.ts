@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { nowMs } from '@/lib/clock'
-import { mondayOf, nyToday } from '@/lib/dates'
+import { addDays, mondayOf, nyToday } from '@/lib/dates'
 import { errMsg } from '@/lib/errors'
 import { isLocked } from '@/lib/roster'
 import type { CatKey } from '@/lib/stats'
@@ -40,16 +40,29 @@ export const useMarketStore = defineStore('market', () => {
   const search = ref('')
   const position = ref('') // '' = All
   const period = ref<Period>('season')
+  const scheduleFilter = ref<'all' | 'today' | 'tomorrow'>('all')
   const sortKey = ref<SortKey>('pts')
   const desc = ref(true)
   const page = ref(0)
 
   const players = ref<FreeAgent[]>([])
   const hasMore = ref(false)
+  const scheduleTeams = ref<{ today: Set<string>; tomorrow: Set<string> } | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
   const notice = ref<string | null>(null)
   const adding = ref(false)
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined
+
+  function setNotice(msg: string | null) {
+    clearTimeout(noticeTimer)
+    notice.value = msg
+    if (msg) {
+      noticeTimer = setTimeout(() => {
+        if (notice.value === msg) notice.value = null
+      }, 3500)
+    }
+  }
 
   const mine = ref<MyPlayer[]>([])
   const weeklyAdds = ref(0)
@@ -60,31 +73,64 @@ export const useMarketStore = defineStore('market', () => {
   )
   let seq = 0
 
+  async function ensureScheduleTeams() {
+    if (scheduleTeams.value) return scheduleTeams.value
+    const today = nyToday()
+    const tomorrow = addDays(today, 1)
+    const { data, error: e } = await supabase
+      .from('nba_games')
+      .select('game_date, home_team, away_team')
+      .in('game_date', [today, tomorrow])
+      .neq('status', 'postponed')
+    if (e) throw e
+    const tSet = new Set<string>()
+    const mSet = new Set<string>()
+    for (const g of (data ?? []) as { game_date: string; home_team: string; away_team: string }[]) {
+      const target = g.game_date === today ? tSet : mSet
+      target.add(g.home_team)
+      target.add(g.away_team)
+    }
+    scheduleTeams.value = { today: tSet, tomorrow: mSet }
+    return scheduleTeams.value
+  }
+
   async function fetchPlayers() {
     const lg = league.league
     if (!lg) return
     const my = ++seq
     loading.value = true
     error.value = null
-    const { data, error: e } = await supabase.rpc('get_free_agents', {
-      p_league_id: lg.id,
-      p_search: search.value || null,
-      p_position: position.value || null,
-      p_days: period.value === 'season' ? null : period.value === 'l7' ? 7 : 14,
-      p_sort: sortKey.value,
-      p_desc: desc.value,
-      p_limit: PAGE_SIZE + 1,
-      p_offset: page.value * PAGE_SIZE,
-    })
-    if (my !== seq) return
-    loading.value = false
-    if (e) {
-      error.value = errMsg(e)
-      return
+    try {
+      const filteringSched = scheduleFilter.value !== 'all'
+      const sched = filteringSched ? await ensureScheduleTeams() : null
+      const { data, error: e } = await supabase.rpc('get_free_agents', {
+        p_league_id: lg.id,
+        p_search: search.value || null,
+        p_position: position.value || null,
+        p_days: period.value === 'season' ? null : period.value === 'l7' ? 7 : 14,
+        p_sort: sortKey.value,
+        p_desc: desc.value,
+        p_limit: filteringSched ? 200 : PAGE_SIZE + 1,
+        p_offset: filteringSched ? 0 : page.value * PAGE_SIZE,
+      })
+      if (my !== seq) return
+      if (e) throw e
+      let list = (data ?? []) as FreeAgent[]
+      if (filteringSched && sched) {
+        const set = scheduleFilter.value === 'today' ? sched.today : sched.tomorrow
+        list = list.filter((p) => p.nba_team && set.has(p.nba_team))
+        const start = page.value * PAGE_SIZE
+        hasMore.value = list.length > start + PAGE_SIZE
+        players.value = list.slice(start, start + PAGE_SIZE)
+      } else {
+        hasMore.value = list.length > PAGE_SIZE
+        players.value = list.slice(0, PAGE_SIZE)
+      }
+    } catch (e) {
+      if (my === seq) error.value = errMsg(e)
+    } finally {
+      if (my === seq) loading.value = false
     }
-    const list = (data ?? []) as FreeAgent[]
-    hasMore.value = list.length > PAGE_SIZE
-    players.value = list.slice(0, PAGE_SIZE)
   }
 
   /** any filter change resets paging */
@@ -164,14 +210,14 @@ export const useMarketStore = defineStore('market', () => {
       await Promise.all([fetchPlayers(), loadMine().catch(() => {})]) // state may be stale (e.g. someone else signed him)
       return false
     }
-    notice.value = '交易完成！'
+    setNotice('交易完成！')
     useRosterStore().invalidate()
     await Promise.all([fetchPlayers(), loadMine()])
     return true
   }
 
   return {
-    search, position, period, sortKey, desc, page, players, hasMore, loading, error, notice,
+    search, position, period, scheduleFilter, sortKey, desc, page, players, hasMore, loading, error, notice,
     adding, mine, isFull, weeklyAdds, weeklyLimit, remainingAdds,
     init, fetchPlayers, refilter, setSort, goPage, loadMine, addPlayer,
   }

@@ -23,7 +23,7 @@ watch(
     t = setTimeout(() => store.refilter(), 300)
   },
 )
-watch([() => store.position, () => store.period], () => store.refilter())
+watch([() => store.position, () => store.period, () => store.scheduleFilter], () => store.refilter())
 
 const pending = ref<FreeAgent | null>(null)
 
@@ -43,46 +43,70 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
 
 <template>
   <div class="space-y-3">
-    <div class="flex flex-wrap items-center gap-2">
-      <input
-        v-model="store.search"
-        type="search"
-        placeholder="搜尋球員姓名…"
-        class="w-full rounded border border-gray-300 bg-white px-3 py-1.5 text-sm sm:w-60"
-      />
-      <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
+    <div class="space-y-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2 sm:space-y-0">
+      <!-- 搜尋 + 簽約額度同一行 -->
+      <div class="flex items-center gap-1.5 sm:w-auto">
+        <input
+          v-model="store.search"
+          type="search"
+          placeholder="搜尋球員姓名…"
+          class="min-w-0 flex-1 rounded border border-gray-300 bg-white px-2.5 py-1.5 text-xs sm:w-52 sm:text-sm"
+        />
+        <span
+          v-if="store.weeklyLimit !== null"
+          class="shrink-0 rounded border px-2 py-1.5 text-[11px] font-semibold"
+          :class="
+            store.remainingAdds === 0
+              ? 'border-red-300 bg-red-50 text-red-700'
+              : 'border-gray-300 bg-white text-gray-700'
+          "
+        >
+          簽約 {{ store.weeklyAdds }}/{{ store.weeklyLimit }}（剩 {{ store.remainingAdds }}）
+        </span>
+      </div>
+
+      <!-- 位置篩選：手機滿版均分 -->
+      <div class="flex w-full overflow-hidden rounded border border-gray-300 bg-white text-xs sm:w-auto">
         <button
           v-for="p in positions"
           :key="p"
-          class="px-2.5 py-1.5 font-medium"
+          class="flex-1 py-1.5 text-center font-medium sm:flex-initial sm:px-2.5"
           :class="store.position === p ? 'bg-nav text-white' : 'hover:bg-gray-100'"
           @click="store.position = p"
         >
           {{ p || '全部' }}
         </button>
       </div>
-      <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
-        <button
-          v-for="p in periods"
-          :key="p.key"
-          class="px-2.5 py-1.5 font-medium"
-          :class="store.period === p.key ? 'bg-brand text-white' : 'hover:bg-gray-100'"
-          @click="store.period = p.key"
-        >
-          {{ p.label }}
-        </button>
+
+      <!-- 期間 + 賽程：手機並排滿版 -->
+      <div class="grid grid-cols-2 gap-1.5 sm:flex sm:gap-2">
+        <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-[11px] sm:text-xs">
+          <button
+            v-for="p in periods"
+            :key="p.key"
+            class="flex-1 py-1.5 text-center font-medium sm:flex-initial sm:px-2.5"
+            :class="store.period === p.key ? 'bg-brand text-white' : 'hover:bg-gray-100'"
+            @click="store.period = p.key"
+          >
+            {{ p.key === 'season' ? '賽季' : p.label }}
+          </button>
+        </div>
+        <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-[11px] sm:text-xs">
+          <button
+            v-for="s in [
+              { k: 'all', l: '全賽程' },
+              { k: 'today', l: '今日' },
+              { k: 'tomorrow', l: '明日' },
+            ] as const"
+            :key="s.k"
+            class="flex-1 py-1.5 text-center font-medium sm:flex-initial sm:px-2.5"
+            :class="store.scheduleFilter === s.k ? 'bg-amber-500 text-white' : 'hover:bg-gray-100'"
+            @click="store.scheduleFilter = s.k"
+          >
+            {{ s.l }}
+          </button>
+        </div>
       </div>
-      <span
-        v-if="store.weeklyLimit !== null"
-        class="rounded border px-2.5 py-1 text-xs font-medium"
-        :class="
-          store.remainingAdds === 0
-            ? 'border-red-300 bg-red-50 text-red-700'
-            : 'border-gray-300 bg-white text-gray-700'
-        "
-      >
-        本週簽約：{{ store.weeklyAdds }} / {{ store.weeklyLimit }}（剩 {{ store.remainingAdds }} 次）
-      </span>
     </div>
 
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>

@@ -38,6 +38,13 @@ const notice = ref('')
 const mobileTab = ref<'propose' | 'history'>('propose')
 const sideTab = ref<'give' | 'get'>('give')
 let channel: RealtimeChannel | null = null
+let noticeTimer: ReturnType<typeof setTimeout> | null = null
+
+function setNotice(msg: string) {
+  if (noticeTimer) clearTimeout(noticeTimer)
+  notice.value = msg
+  if (msg) noticeTimer = setTimeout(() => (notice.value = ''), 3500)
+}
 
 const pendingForMe = computed(() =>
   trades.value.filter((t) => t.status === 'pending' && t.receiver_team_id === lg.team?.id).length,
@@ -137,7 +144,7 @@ async function propose() {
     giveIds.value = []
     getIds.value = []
     note.value = ''
-    notice.value = '交易提案已送出！等待對方確認。'
+    setNotice('交易提案已送出！等待對方確認。')
     await loadAll()
   } catch (e) {
     error.value = errMsg(e)
@@ -154,7 +161,7 @@ async function respond(tradeId: string, accept: boolean) {
     const { error: e } = await supabase.rpc('respond_trade', { p_trade_id: tradeId, p_accept: accept })
     if (e) throw e
     if (accept) rosterStore.invalidate()
-    notice.value = accept ? '交易已完成！換入的球員已放入今日板凳 (BN)。' : '已拒絕該筆交易。'
+    setNotice(accept ? '交易已完成！換入的球員已放入今日板凳 (BN)。' : '已拒絕該筆交易。')
     await loadAll()
   } catch (e) {
     error.value = errMsg(e)
@@ -171,7 +178,7 @@ async function cancel(tradeId: string) {
   try {
     const { error: e } = await supabase.rpc('cancel_trade', { p_trade_id: tradeId })
     if (e) throw e
-    notice.value = '已撤回交易提案。'
+    setNotice('已撤回交易提案。')
     await loadAll()
   } catch (e) {
     error.value = errMsg(e)
