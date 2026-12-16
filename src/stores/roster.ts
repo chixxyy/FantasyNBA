@@ -362,9 +362,32 @@ export const useRosterStore = defineStore('roster', () => {
     }
   }
 
+  async function dropPlayer(playerId: string, playerName: string): Promise<boolean> {
+    const team = league.team
+    if (!team) return false
+    saving.value = true
+    error.value = null
+    try {
+      const { error: e } = await supabase.rpc('drop_player', {
+        p_team_id: team.id,
+        p_player_id: playerId,
+      })
+      if (e) throw e
+      invalidate()
+      await load(true)
+      setNotice(`已解約 ${playerName}（已釋出至自由市場）。`)
+      return true
+    } catch (e) {
+      error.value = errMsg(e)
+      return false
+    } finally {
+      saving.value = false
+    }
+  }
+
   return {
     date, rows, games, stats, statMode, selectedId, loading, saving, error, notice, setNotice,
     today, maxDate, readOnly, draftReady, slotDefs, rowByKey, legalTargets,
-    locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick, autoArrange, autoArrangeWeek,
+    locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick, autoArrange, autoArrangeWeek, dropPlayer,
   }
 })

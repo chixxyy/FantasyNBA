@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import DatePicker from '@/components/DatePicker.vue'
+import DropPlayerModal from '@/components/DropPlayerModal.vue'
 import LockIcon from '@/components/LockIcon.vue'
 import PlayerCell from '@/components/PlayerCell.vue'
 import { fmtTime } from '@/lib/dates'
@@ -14,6 +15,7 @@ const league = useLeagueStore()
 onMounted(() => store.load())
 
 const viewGroup = ref<'all' | 'starters' | 'bench'>('all')
+const showDropModal = ref(false)
 watch(
   () => store.selectedId,
   (id) => {
@@ -83,6 +85,11 @@ function gameInfo(def: SlotDef) {
     live: g.status === 'live',
   }
 }
+
+async function handleDrop(playerId: string, playerName: string) {
+  const ok = await store.dropPlayer(playerId, playerName)
+  if (ok) showDropModal.value = false
+}
 </script>
 
 <template>
@@ -98,7 +105,7 @@ function gameInfo(def: SlotDef) {
         <div class="flex flex-1 overflow-hidden rounded border border-gray-300 bg-white text-xs sm:flex-initial">
           <button
             v-for="g in [
-              { k: 'all', l: '全部 (15)' },
+              { k: 'all', l: `全部 (${store.rows.length})` },
               { k: 'starters', l: '先發 (10)' },
               { k: 'bench', l: '板凳 / IL' },
             ] as const"
@@ -138,15 +145,24 @@ function gameInfo(def: SlotDef) {
         :min="league.league?.season_start"
         @update:model-value="store.setDate"
       />
-      <button
-        v-if="!store.readOnly && store.rows.length"
-        type="button"
-        class="btn-primary !py-1.5"
-        :disabled="store.loading || store.saving"
-        @click="store.autoArrangeWeek"
-      >
-        ⚡ 智能安排先發
-      </button>
+      <div v-if="!store.readOnly && store.rows.length" class="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          class="btn-primary !py-1.5"
+          :disabled="store.loading || store.saving"
+          @click="store.autoArrangeWeek"
+        >
+          ⚡ 智能安排先發
+        </button>
+        <button
+          type="button"
+          class="btn-ghost !border-red-300 !py-1.5 !text-red-600 hover:!bg-red-50"
+          :disabled="store.loading || store.saving"
+          @click="showDropModal = true"
+        >
+          解約球員
+        </button>
+      </div>
     </div>
 
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
@@ -237,6 +253,15 @@ function gameInfo(def: SlotDef) {
       </table>
     </div>
     <p v-if="store.saving" class="text-xs text-gray-500">儲存中…</p>
+
+    <DropPlayerModal
+      v-if="showDropModal"
+      :rows="store.rows"
+      :games="store.games"
+      :busy="store.saving"
+      @confirm="handleDrop"
+      @cancel="showDropModal = false"
+    />
     </template>
   </div>
 </template>

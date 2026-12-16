@@ -25,6 +25,7 @@ const rosterStore = useRosterStore()
 
 const teams = ref<Team[]>([])
 const rosters = ref<Record<string, Player[]>>({}) // team_id -> players
+const extraPlayers = ref<Record<string, { id: string; full_name: string }>>({})
 const trades = ref<TradeRow[]>([])
 const targetTeamId = ref('')
 const giveIds = ref<string[]>([])
@@ -53,8 +54,9 @@ const pendingForMe = computed(() =>
 const otherTeams = computed(() => teams.value.filter((t) => t.id !== lg.team?.id))
 const teamMap = computed(() => new Map(teams.value.map((t) => [t.id, t])))
 const playerMap = computed(() => {
-  const m = new Map<string, Player>()
-  for (const list of Object.values(rosters.value)) for (const p of list) m.set(p.id, p)
+  const m = new Map<string, { full_name: string; dropped: boolean }>()
+  for (const [id, p] of Object.entries(extraPlayers.value)) m.set(id, { full_name: p.full_name, dropped: true })
+  for (const list of Object.values(rosters.value)) for (const p of list) m.set(p.id, { full_name: p.full_name, dropped: false })
   return m
 })
 
@@ -98,6 +100,24 @@ async function loadAll() {
     for (const k of Object.keys(map)) map[k].sort((a, b) => a.full_name.localeCompare(b.full_name))
     rosters.value = map
     trades.value = trRes.data as TradeRow[]
+
+    // Resolve names for players in trade history who were since dropped to free agency
+    const onRoster = new Set(Object.values(map).flat().map((p) => p.id))
+    const missingIds = [
+      ...new Set(
+        trades.value
+          .flatMap((tr) => [...tr.proposer_player_ids, ...tr.receiver_player_ids])
+          .filter((id) => !onRoster.has(id)),
+      ),
+    ]
+    if (missingIds.length) {
+      const { data: ep } = await supabase.from('players').select('id, full_name').in('id', missingIds)
+      const ex: Record<string, { id: string; full_name: string }> = {}
+      for (const p of (ep ?? []) as { id: string; full_name: string }[]) ex[p.id] = p
+      extraPlayers.value = ex
+    } else {
+      extraPlayers.value = {}
+    }
 
     if (!targetTeamId.value && otherTeams.value.length) {
       targetTeamId.value = otherTeams.value[0].id
@@ -188,7 +208,13 @@ async function cancel(tradeId: string) {
 }
 
 const playerNames = (ids: string[]) =>
-  ids.map((id) => playerMap.value.get(id)?.full_name ?? '未知球員').join('、')
+  ids
+    .map((id) => {
+      const info = playerMap.value.get(id)
+      if (!info) return '未知球員'
+      return info.dropped ? `${info.full_name} (已解約)` : info.full_name
+    })
+    .join('、')
 
 const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
   pending: { text: '等待回應', cls: 'bg-amber-100 text-amber-800' },
