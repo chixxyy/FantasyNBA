@@ -27,6 +27,7 @@ const teamNameJoin = ref('')
 const busy = ref(false)
 const error = ref('')
 const deleteTarget = ref<{ id: string; name: string } | null>(null)
+const archiveTarget = ref<{ id: string; name: string } | null>(null)
 const lobbyTab = ref<'create' | 'join'>('create')
 
 async function createLeague() {
@@ -77,12 +78,30 @@ function enterTeam(teamId: string, draftStatus?: string) {
   router.push(draftStatus === 'completed' ? '/team' : '/draft')
 }
 
+async function confirmArchiveLeague() {
+  if (!archiveTarget.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const { error: e } = await supabase.rpc('archive_league', { p_league_id: archiveTarget.value.id })
+    if (e) throw e
+    roster.invalidate()
+    await lg.refresh()
+    archiveTarget.value = null
+  } catch (e) {
+    error.value = errMsg(e)
+    archiveTarget.value = null
+  } finally {
+    busy.value = false
+  }
+}
+
 async function confirmDeleteLeague() {
   if (!deleteTarget.value) return
   busy.value = true
   error.value = ''
   try {
-    const { error: e } = await supabase.from('leagues').delete().eq('id', deleteTarget.value.id)
+    const { error: e } = await supabase.rpc('delete_league', { p_league_id: deleteTarget.value.id })
     if (e) throw e
     roster.invalidate()
     await lg.refresh()
@@ -124,19 +143,37 @@ async function confirmDeleteLeague() {
             <span
               class="rounded px-2 py-0.5 text-xs font-medium"
               :class="
-                e.league.draft_status === 'completed'
-                  ? 'bg-green-100 text-green-800'
-                  : 'bg-amber-100 text-amber-800'
+                e.league.is_archived
+                  ? 'bg-gray-200 text-gray-700'
+                  : e.league.draft_status === 'completed'
+                    ? 'bg-green-100 text-green-800'
+                    : 'bg-amber-100 text-amber-800'
               "
             >
-              {{ e.league.draft_status === 'completed' ? '賽季進行中' : e.league.draft_status === 'active' ? '選秀中' : '等待選秀' }}
+              {{
+                e.league.is_archived
+                  ? '已封存（唯讀）'
+                  : e.league.draft_status === 'completed'
+                    ? '賽季進行中'
+                    : e.league.draft_status === 'active'
+                      ? '選秀中'
+                      : '等待選秀'
+              }}
             </span>
-            <button class="btn-primary" @click="enterTeam(e.team.id, e.league.draft_status)">
+            <button class="btn-primary !py-1.5" @click="enterTeam(e.team.id, e.league.draft_status)">
               {{ e.team.id === lg.team?.id ? '進入' : '切換並進入' }}
             </button>
             <button
+              v-if="e.league.commissioner_id === auth.user?.id && !e.league.is_archived && e.league.draft_status === 'completed'"
+              class="btn-amber !py-1.5"
+              :disabled="busy"
+              @click="archiveTarget = { id: e.league.id, name: e.league.name }"
+            >
+              結算封存
+            </button>
+            <button
               v-if="e.league.commissioner_id === auth.user?.id"
-              class="btn-ghost !border-red-300 !text-red-600 hover:!bg-red-50"
+              class="btn-danger !py-1.5"
               :disabled="busy"
               @click="deleteTarget = { id: e.league.id, name: e.league.name }"
             >
@@ -240,6 +277,17 @@ async function confirmDeleteLeague() {
         </button>
       </form>
     </div>
+
+    <ConfirmModal
+      v-if="archiveTarget"
+      amber
+      title="確定要結算並封存賽季？"
+      :message="`封存「${archiveTarget.name}」後，所有戰績、對戰比數、選秀與交易紀錄都會完整保留，\n但所有玩家都無法再調整陣容、簽約、解約或交易。`"
+      confirm-label="確認封存（唯讀）"
+      :busy="busy"
+      @confirm="confirmArchiveLeague"
+      @cancel="archiveTarget = null"
+    />
 
     <ConfirmModal
       v-if="deleteTarget"

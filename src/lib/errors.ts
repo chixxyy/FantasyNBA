@@ -23,6 +23,8 @@ const MESSAGES: [string, string][] = [
   ['TRADE_PLAYER_LOCKED', '交易中有球員今日比賽已開打，請等明日再進行交易。'],
   ['TRADE_NOT_PENDING', '此交易提案已處理或已取消。'],
   ['TRADE_PLAYERS_REQUIRED', '雙方至少都要選擇 1 位球員。'],
+  ['LEAGUE_ARCHIVED', '此聯盟賽季已結束並封存，僅供查閱歷史紀錄。'],
+  ['GAME_IN_PROGRESS', '目前仍有 NBA 比賽正在進行中，請等今日比賽結束後再結算封存。'],
 ]
 
 export function errMsg(e: unknown): string {

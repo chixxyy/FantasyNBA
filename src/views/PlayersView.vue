@@ -110,6 +110,9 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
       </div>
     </div>
 
+    <p v-if="lg.league?.is_archived" class="rounded border border-gray-300 bg-gray-100 px-3 py-2 text-xs font-medium text-gray-700">
+      🏁 本聯盟賽季已結算封存，目前僅供查閱數據（無法簽約）。
+    </p>
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
     <p v-if="store.notice" class="rounded bg-green-50 px-3 py-2 text-xs text-green-800">{{ store.notice }}</p>
 
@@ -132,7 +135,7 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
             <td class="sticky left-0 z-10 bg-inherit text-center">
               <button
                 class="btn-primary !px-2 !py-0.5"
-                :disabled="store.adding || store.remainingAdds === 0"
+                :disabled="store.adding || store.remainingAdds === 0 || !!lg.league?.is_archived"
                 @click="onAdd(p)"
               >
                 簽約

@@ -15,6 +15,7 @@ export interface League {
   draft_status?: 'pending' | 'active' | 'completed'
   draft_order?: string[]
   draft_rounds?: number
+  is_archived?: boolean
 }
 
 export interface Team {

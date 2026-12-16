@@ -52,7 +52,7 @@ export const useRosterStore = defineStore('roster', () => {
 
   const today = computed(() => nyToday(new Date(nowMs.value)))
   const maxDate = computed(() => addDays(today.value, 7))
-  const readOnly = computed(() => date.value < today.value)
+  const readOnly = computed(() => date.value < today.value || !!league.league?.is_archived)
   const draftReady = computed(() => league.league?.draft_status === 'completed')
 
   const slotDefs = computed<SlotDef[]>(() => buildSlots(league.league?.roster_slots ?? DEFAULT_SLOTS))

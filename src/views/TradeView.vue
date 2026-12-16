@@ -231,8 +231,12 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
     <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>
     <p v-if="notice" class="rounded bg-green-50 px-3 py-2 text-xs text-green-800">{{ notice }}</p>
 
+    <p v-if="lg.league?.is_archived" class="rounded border border-gray-300 bg-gray-100 px-3 py-2 text-xs font-medium text-gray-700">
+      🏁 本聯盟賽季已結算封存，目前僅供查閱歷史交易紀錄。
+    </p>
+
     <!-- 手機版切換發起 / 紀錄 -->
-    <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs md:hidden">
+    <div v-if="!lg.league?.is_archived" class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs md:hidden">
       <button
         type="button"
         class="flex-1 py-2 font-semibold"
@@ -256,6 +260,7 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
 
     <!-- 發起交易 -->
     <section
+      v-if="!lg.league?.is_archived"
       class="space-y-3 rounded border border-gray-300 bg-white p-4 md:block"
       :class="mobileTab === 'propose' ? 'block' : 'hidden'"
     >
@@ -348,7 +353,7 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
     <!-- 交易提案與歷史 -->
     <section
       class="rounded border border-gray-300 bg-white p-4 md:block"
-      :class="mobileTab === 'history' ? 'block' : 'hidden'"
+      :class="lg.league?.is_archived || mobileTab === 'history' ? 'block' : 'hidden'"
     >
       <h2 class="mb-2 text-sm font-bold">交易提案與紀錄</h2>
       <div v-if="trades.length" class="divide-y divide-gray-100">
@@ -378,7 +383,7 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
 
           <p v-if="tr.note" class="text-gray-600">備註：{{ tr.note }}</p>
 
-          <div v-if="tr.status === 'pending'" class="flex gap-2 pt-1">
+          <div v-if="tr.status === 'pending' && !lg.league?.is_archived" class="flex gap-2 pt-1">
             <template v-if="tr.receiver_team_id === lg.team?.id">
               <button class="btn-primary" :disabled="busy" @click="respond(tr.id, true)">同意交易</button>
               <button class="btn-ghost !border-red-300 !text-red-600 hover:!bg-red-50" :disabled="busy" @click="respond(tr.id, false)">

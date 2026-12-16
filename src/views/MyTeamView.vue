@@ -156,7 +156,7 @@ async function handleDrop(playerId: string, playerName: string) {
         </button>
         <button
           type="button"
-          class="inline-flex items-center justify-center rounded border border-red-600 bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+          class="btn-danger !py-1.5"
           :disabled="store.loading || store.saving"
           @click="showDropModal = true"
         >
@@ -180,7 +180,10 @@ async function handleDrop(playerId: string, playerName: string) {
       ⚠️ 先發中有 {{ injuredStarters.length }} 位傷兵無法出賽（{{ injuredStarters.map((r) => r.player.full_name).join('、') }}），建議移至 IL/BN 或至
       <RouterLink to="/players" class="font-bold underline">自由市場</RouterLink> 替換。
     </p>
-    <p v-if="store.readOnly" class="text-xs text-gray-500">過去日期僅供檢視，無法調整陣容。</p>
+    <p v-if="league.league?.is_archived" class="rounded border border-gray-300 bg-gray-100 px-3 py-2 text-xs font-medium text-gray-700">
+      🏁 本聯盟賽季已結算封存，目前僅供查閱歷史紀錄（無法調整陣容或解約）。
+    </p>
+    <p v-else-if="store.readOnly" class="text-xs text-gray-500">過去日期僅供檢視，無法調整陣容。</p>
     <p v-else-if="store.selectedId" class="text-xs text-brand">
       請點選黃色高亮格位移動球員（再次點擊目前格位可取消）。
     </p>
