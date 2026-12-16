@@ -1,4 +1,4 @@
-import type { Game, Player } from './types'
+import type { Game, Player, RosterRow } from './types'
 
 export const SLOT_ORDER = ['PG', 'SG', 'G', 'SF', 'PF', 'F', 'C', 'UTIL', 'BN', 'IL'] as const
 
@@ -55,4 +55,95 @@ export function isLocked(p: Pick<Player, 'nba_team'>, games: Game[], now: number
 
 export function opponentLabel(p: Pick<Player, 'nba_team'>, g: Game): string {
   return g.home_team === p.nba_team ? `vs ${g.away_team}` : `@ ${g.home_team}`
+}
+
+/**
+ * Compute optimal daily lineup maximizing active (playing & non-OUT/INJ) starters
+ * using Kuhn's bipartite matching. Locked players stay untouched in their slots.
+ */
+export function computeAutoLineup(
+  rows: RosterRow[],
+  slotDefs: SlotDef[],
+  games: Game[],
+  now: number,
+  ptsById: Record<string, number> = {},
+): RosterRow[] {
+  const lockedRows = rows.filter((r) => isLocked(r.player, games, now))
+  const lockedKeys = new Set(lockedRows.map((r) => slotKey(r.slot, r.index)))
+  const freeRows = rows.filter((r) => !isLocked(r.player, games, now))
+  const freeSlots = slotDefs.filter((s) => !lockedKeys.has(s.key))
+
+  const starterSlots = freeSlots.filter((s) => isStarterSlot(s.slot))
+  const bnSlots = freeSlots.filter((s) => s.slot === 'BN')
+  const ilSlots = freeSlots.filter((s) => s.slot === 'IL')
+
+  const isHealthy = (p: Player) => p.status !== 'OUT' && p.status !== 'INJ'
+  const hasGame = (p: Player) => !!findGame(p, games)
+
+  // Priority order: playing & healthy -> idle & healthy -> injured (highest pts first)
+  const score = (r: RosterRow) =>
+    (hasGame(r.player) && isHealthy(r.player) ? 2_000_000 : isHealthy(r.player) ? 1_000_000 : 0) +
+    (ptsById[r.player.id] ?? 0) * 100 +
+    (isStarterSlot(r.slot) ? 1 : 0)
+
+  const playing = freeRows.filter((r) => hasGame(r.player) && isHealthy(r.player)).sort((a, b) => score(b) - score(a))
+
+  // Kuhn's algorithm: match playing+healthy players to starterSlots
+  const matchSlotToPlayer = new Map<number, number>() // slotIdx -> playingIdx
+  const dfs = (pIdx: number, seen: boolean[]): boolean => {
+    const p = playing[pIdx].player
+    for (let sIdx = 0; sIdx < starterSlots.length; sIdx++) {
+      if (seen[sIdx] || !slotEligible(p, starterSlots[sIdx].slot)) continue
+      seen[sIdx] = true
+      const prevP = matchSlotToPlayer.get(sIdx)
+      if (prevP === undefined || dfs(prevP, seen)) {
+        matchSlotToPlayer.set(sIdx, pIdx)
+        return true
+      }
+    }
+    return false
+  }
+
+  for (let pIdx = 0; pIdx < playing.length; pIdx++) {
+    dfs(pIdx, new Array(starterSlots.length).fill(false))
+  }
+
+  const result: RosterRow[] = [...lockedRows]
+  const usedPlayers = new Set<string>(lockedRows.map((r) => r.player.id))
+  const usedSlots = new Set<string>(lockedKeys)
+
+  for (const [sIdx, pIdx] of matchSlotToPlayer.entries()) {
+    const s = starterSlots[sIdx]
+    const r = playing[pIdx]
+    result.push({ player: r.player, slot: s.slot, index: s.index })
+    usedPlayers.add(r.player.id)
+    usedSlots.add(s.key)
+  }
+
+  // Remaining unlocked players: injured -> IL first, others -> BN -> leftover starter slots
+  const restPlayers = freeRows.filter((r) => !usedPlayers.has(r.player.id)).sort((a, b) => score(b) - score(a))
+  const availStarter = starterSlots.filter((s) => !usedSlots.has(s.key))
+  const availBn = [...bnSlots]
+  const availIl = [...ilSlots]
+
+  for (const r of restPlayers) {
+    let target: SlotDef | undefined
+    if (!isHealthy(r.player) && availIl.length) {
+      target = availIl.shift()
+    } else if (availBn.length) {
+      target = availBn.shift()
+    } else if (availStarter.length) {
+      // pick first eligible starter slot
+      const i = availStarter.findIndex((s) => slotEligible(r.player, s.slot))
+      if (i >= 0) target = availStarter.splice(i, 1)[0]
+    }
+    if (!target) {
+      // fallback to any remaining free slot the player is eligible for
+      const any = [...availBn, ...availIl, ...availStarter].find((s) => slotEligible(r.player, s.slot))
+      target = any ?? { slot: r.slot, index: r.index, key: slotKey(r.slot, r.index) }
+    }
+    result.push({ player: r.player, slot: target.slot, index: target.index })
+  }
+
+  return result
 }

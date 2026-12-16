@@ -4,7 +4,16 @@ import { supabase } from '@/lib/supabase'
 import { nowMs } from '@/lib/clock'
 import { addDays, nyToday } from '@/lib/dates'
 import { errMsg } from '@/lib/errors'
-import { buildSlots, isLocked, slotEligible, slotKey, DEFAULT_SLOTS, type SlotDef } from '@/lib/roster'
+import {
+  buildSlots,
+  computeAutoLineup,
+  isLocked,
+  isStarterSlot,
+  slotEligible,
+  slotKey,
+  DEFAULT_SLOTS,
+  type SlotDef,
+} from '@/lib/roster'
 import { lineToCats, type CatStatsWithGp, type StatLine } from '@/lib/stats'
 import type { Game, Player, RosterRow } from '@/lib/types'
 import { useLeagueStore } from './league'
@@ -23,6 +32,7 @@ export const useRosterStore = defineStore('roster', () => {
   const loading = ref(false)
   const saving = ref(false)
   const error = ref<string | null>(null)
+  const notice = ref<string | null>(null)
   let seq = 0
 
   // Client-side caches to minimize Supabase API calls
@@ -66,6 +76,7 @@ export const useRosterStore = defineStore('roster', () => {
     if (!team || !draftReady.value) return
     const my = ++seq
     error.value = null
+    notice.value = null
     selectedId.value = null
 
     const d = date.value
@@ -193,6 +204,7 @@ export const useRosterStore = defineStore('roster', () => {
     selectedId.value = null
     saving.value = true
     error.value = null
+    notice.value = null
     const { error: e } = await supabase.rpc('save_lineup', {
       p_team_id: team.id,
       p_date: date.value,
@@ -209,9 +221,49 @@ export const useRosterStore = defineStore('roster', () => {
     }
   }
 
+  async function autoArrange() {
+    const team = league.team
+    if (!team || readOnly.value || !rows.value.length) return
+    const ptsById: Record<string, number> = {}
+    for (const [id, st] of Object.entries(stats.value)) {
+      if (st?.pts !== undefined) ptsById[id] = st.pts
+    }
+    const prev = rows.value
+    const next = computeAutoLineup(prev, slotDefs.value, games.value, nowMs.value, ptsById)
+
+    const prevMap = new Map(prev.map((r) => [r.player.id, slotKey(r.slot, r.index)]))
+    const changed = next.some((r) => prevMap.get(r.player.id) !== slotKey(r.slot, r.index))
+    const activeCount = next.filter((r) => isStarterSlot(r.slot)).length
+
+    selectedId.value = null
+    error.value = null
+    if (!changed) {
+      notice.value = `目前已經是最佳先發陣容（${activeCount} 位先發）。`
+      return
+    }
+
+    rows.value = next
+    saving.value = true
+    notice.value = null
+    const { error: e } = await supabase.rpc('save_lineup', {
+      p_team_id: team.id,
+      p_date: date.value,
+      p_lineup: next.map((r) => ({ player_id: r.player.id, slot_position: r.slot, slot_index: r.index })),
+    })
+    saving.value = false
+    if (e) {
+      rows.value = prev
+      error.value = errMsg(e)
+      await load(true)
+    } else {
+      dayCache.set(`${team.id}|${date.value}`, { rows: next, games: games.value })
+      notice.value = `已自動排好先發陣容（共 ${activeCount} 位先發）。`
+    }
+  }
+
   return {
-    date, rows, games, stats, statMode, selectedId, loading, saving, error,
+    date, rows, games, stats, statMode, selectedId, loading, saving, error, notice,
     today, maxDate, readOnly, draftReady, slotDefs, rowByKey, legalTargets,
-    locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick,
+    locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick, autoArrange,
   }
 })
