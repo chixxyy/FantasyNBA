@@ -54,6 +54,7 @@ export const useMatchupStore = defineStore('matchup', () => {
   const addsByTeam = ref<Record<string, number>>({})
   const remainingByTeam = ref<Record<string, number>>({})
   const nextGameUtc = ref<string | null>(null)
+  const lastUpdated = ref<number | null>(null)
   const loading = ref(false)
   const error = ref(null as string | null)
 
@@ -83,10 +84,10 @@ export const useMatchupStore = defineStore('matchup', () => {
     }
   })
 
-  async function load(matchupId?: string) {
+  async function load(matchupId?: string, silent = false) {
     const team = league.team
     if (!team) return
-    loading.value = true
+    if (!silent) loading.value = true
     error.value = null
     try {
       const today = nyToday()
@@ -117,6 +118,7 @@ export const useMatchupStore = defineStore('matchup', () => {
         loadWeeklyAdds(m.week_start, m.week_end, [m.team_a_id, m.team_b_id]),
       ])
       await loadRemainingGames(m.week_start, m.week_end, [m.team_a_id, m.team_b_id])
+      lastUpdated.value = Date.now()
     } catch (e) {
       error.value = errMsg(e)
     } finally {
@@ -258,7 +260,7 @@ export const useMatchupStore = defineStore('matchup', () => {
   }
 
   return {
-    weeks, selectedId, scores, view, detail, addsByTeam, remainingByTeam, nextGameUtc,
+    weeks, selectedId, scores, view, detail, addsByTeam, remainingByTeam, nextGameUtc, lastUpdated,
     loading, error, load, totalOf, now: nowMs,
   }
 })

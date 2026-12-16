@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import DatePicker from '@/components/DatePicker.vue'
 import DropPlayerModal from '@/components/DropPlayerModal.vue'
 import LockIcon from '@/components/LockIcon.vue'
@@ -12,7 +12,27 @@ import { useRosterStore, type StatMode } from '@/stores/roster'
 
 const store = useRosterStore()
 const league = useLeagueStore()
-onMounted(() => store.load())
+
+let pollTimer: ReturnType<typeof setInterval> | undefined
+function silentRefreshToday() {
+  if (document.hidden || store.date !== store.today || store.saving || store.selectedId) return
+  store.load(true, true)
+}
+function onVis() {
+  if (document.hidden || !store.lastUpdated) return
+  if (Date.now() - store.lastUpdated > 120_000) silentRefreshToday()
+}
+
+onMounted(() => {
+  store.load()
+  pollTimer = setInterval(silentRefreshToday, 300_000)
+  document.addEventListener('visibilitychange', onVis)
+})
+
+onUnmounted(() => {
+  clearInterval(pollTimer)
+  document.removeEventListener('visibilitychange', onVis)
+})
 
 const viewGroup = ref<'all' | 'starters' | 'bench'>('all')
 const showDropModal = ref(false)

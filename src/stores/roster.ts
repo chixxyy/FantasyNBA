@@ -31,6 +31,7 @@ export const useRosterStore = defineStore('roster', () => {
   const selectedId = ref<string | null>(null)
   const loading = ref(false)
   const saving = ref(false)
+  const lastUpdated = ref<number | null>(null)
   const error = ref<string | null>(null)
   const notice = ref<string | null>(null)
   let noticeTimer: ReturnType<typeof setTimeout> | undefined
@@ -82,13 +83,13 @@ export const useRosterStore = defineStore('roster', () => {
     statCache.clear()
   }
 
-  async function load(force = false) {
+  async function load(force = false, silent = false) {
     const team = league.team
     if (!team || !draftReady.value) return
     const my = ++seq
     error.value = null
-    notice.value = null
-    selectedId.value = null
+    if (!silent) notice.value = null
+    if (!silent) selectedId.value = null
 
     const d = date.value
     const dKey = `${team.id}|${d}`
@@ -99,7 +100,7 @@ export const useRosterStore = defineStore('roster', () => {
         rows.value = cached.rows
         games.value = cached.games
       } else {
-        loading.value = true
+        if (!silent) loading.value = true
         const { data, error: e } = await supabase.rpc('get_my_roster_bundle', {
           p_team_id: team.id,
           p_date: d,
@@ -122,6 +123,7 @@ export const useRosterStore = defineStore('roster', () => {
       }
 
       await loadStats(my, force)
+      if (my === seq) lastUpdated.value = Date.now()
     } catch (e) {
       if (my === seq) error.value = errMsg(e)
     } finally {
@@ -386,7 +388,7 @@ export const useRosterStore = defineStore('roster', () => {
   }
 
   return {
-    date, rows, games, stats, statMode, selectedId, loading, saving, error, notice, setNotice,
+    date, rows, games, stats, statMode, selectedId, loading, saving, lastUpdated, error, notice, setNotice,
     today, maxDate, readOnly, draftReady, slotDefs, rowByKey, legalTargets,
     locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick, autoArrange, autoArrangeWeek, dropPlayer,
   }

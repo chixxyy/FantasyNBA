@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import PlayerCell from '@/components/PlayerCell.vue'
 import { fmtDay, nyToday } from '@/lib/dates'
 import { CATS, fmtStat, lineToCats, type StatLine } from '@/lib/stats'
@@ -8,7 +8,33 @@ import { useMatchupStore } from '@/stores/matchup'
 
 const lg = useLeagueStore()
 const store = useMatchupStore()
-onMounted(() => store.load())
+
+let pollTimer: ReturnType<typeof setInterval> | undefined
+function onVis() {
+  if (document.hidden || !store.lastUpdated) return
+  if (Date.now() - store.lastUpdated > 120_000) {
+    store.load(store.selectedId ?? undefined, true)
+  }
+}
+
+onMounted(() => {
+  store.load()
+  pollTimer = setInterval(() => {
+    if (!document.hidden) store.load(store.selectedId ?? undefined, true)
+  }, 300_000) // every 5 min while visible
+  document.addEventListener('visibilitychange', onVis)
+})
+
+onUnmounted(() => {
+  clearInterval(pollTimer)
+  document.removeEventListener('visibilitychange', onVis)
+})
+
+const updatedLabel = computed(() =>
+  store.lastUpdated
+    ? new Date(store.lastUpdated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+    : null,
+)
 
 const weeklyLimit = computed(() => lg.league?.weekly_transaction_limit ?? null)
 function addsLabel(teamId: string): string {
@@ -82,7 +108,17 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
       <!-- 週次切換 + 計分頭 -->
       <section class="rounded border border-gray-300 bg-white p-3 text-center">
         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
-          <span>本週賽程 {{ fmtDay(v.weekStart) }} – {{ fmtDay(v.weekEnd) }}</span>
+          <div class="flex items-center gap-2">
+            <span>本週賽程 {{ fmtDay(v.weekStart) }} – {{ fmtDay(v.weekEnd) }}</span>
+            <button
+              type="button"
+              class="rounded border border-gray-200 px-1.5 py-0.5 text-[10px] hover:bg-gray-100"
+              title="立即重新整理"
+              @click="store.load(store.selectedId ?? undefined, true)"
+            >
+              ↻ {{ updatedLabel ? `更新於 ${updatedLabel}` : '重新整理' }}
+            </button>
+          </div>
           <select
             v-if="store.weeks.length > 1"
             :value="store.selectedId"
