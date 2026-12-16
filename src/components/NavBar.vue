@@ -55,7 +55,7 @@ async function logout() {
 </script>
 
 <template>
-  <header class="sticky top-0 z-30 bg-nav pt-[env(safe-area-inset-top)] text-white shadow-sm">
+  <header class="sticky top-0 z-30 bg-nav text-white shadow-sm">
     <div class="mx-auto flex max-w-[1200px] items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4 sm:py-0">
       <span class="shrink-0 text-sm font-extrabold tracking-tight sm:py-3">
         <span class="text-[#b388ff]">🏀</span> FANTASY NBA
@@ -105,7 +105,7 @@ async function logout() {
   <!-- 手機底部固定列：登入後為 Tab Bar，未登入為聯絡開發者提示 -->
   <nav
     v-if="auth.user"
-    class="fixed inset-x-0 bottom-0 z-30 flex border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
+    class="fixed inset-x-0 bottom-0 z-30 flex w-full border-t border-gray-200 bg-white sm:hidden"
   >
     <RouterLink
       v-for="l in links"
@@ -120,7 +120,7 @@ async function logout() {
   </nav>
   <footer
     v-else
-    class="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-center text-xs text-gray-500 backdrop-blur sm:hidden"
+    class="fixed inset-x-0 bottom-0 z-30 w-full border-t border-gray-200 bg-white py-3 text-center text-xs text-gray-500 sm:hidden"
   >
     需要測試號請告知開發者阿文
   </footer>
