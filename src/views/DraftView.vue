@@ -254,8 +254,8 @@ function copyCode() {
         class="mt-3 rounded bg-gray-50 p-3 text-xs text-gray-700"
       >
         目前隊伍：<b>{{ teams.map((t) => t.name).join('、') }}</b>。
-        <span v-if="teams.length < 2">請將上方邀請碼傳給好友，至少 2 隊加入後即可由盟主開始選秀。</span>
-        <span v-else>人數已達開選門檻，等待盟主點擊「開始選秀」。</span>
+        <span v-if="teams.length < 2">請將上方邀請碼傳給好友，至少 2 隊加入後即可由房主開始選秀。</span>
+        <span v-else>人數已達開選門檻，等待「開始選秀」。</span>
       </div>
 
       <div
