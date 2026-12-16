@@ -18,6 +18,18 @@ function addsLabel(teamId: string): string {
   return `簽約 ${used}/${weeklyLimit.value}（剩 ${left}）`
 }
 
+const nextGameLabel = computed(() => {
+  if (!store.nextGameUtc) return null
+  return new Date(store.nextGameUtc).toLocaleString('zh-TW', {
+    month: 'numeric',
+    day: 'numeric',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+})
+
 const v = computed(() => store.view)
 const byKey = computed(() => new Map((v.value?.cats ?? []).map((c) => [c.key, c])))
 
@@ -96,6 +108,9 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
           <span>
             {{ v.right.name }}：{{ addsLabel(v.right.id) }} · 剩餘 <b class="text-gray-800">{{ store.remainingByTeam[v.right.id] ?? 0 }}</b> 場
           </span>
+        </div>
+        <div v-if="nextGameLabel" class="mt-1 text-[11px] font-medium text-brand">
+          下一場開賽：{{ nextGameLabel }}
         </div>
       </section>
 

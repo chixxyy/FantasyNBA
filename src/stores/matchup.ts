@@ -53,6 +53,7 @@ export const useMatchupStore = defineStore('matchup', () => {
   const detail = ref<Record<string, DetailDay[]>>({})
   const addsByTeam = ref<Record<string, number>>({})
   const remainingByTeam = ref<Record<string, number>>({})
+  const nextGameUtc = ref<string | null>(null)
   const loading = ref(false)
   const error = ref(null as string | null)
 
@@ -129,6 +130,7 @@ export const useMatchupStore = defineStore('matchup', () => {
     for (const id of teamIds) out[id] = 0
     if (we < today) {
       remainingByTeam.value = out
+      nextGameUtc.value = null
       return
     }
     const start = ws > today ? ws : today
@@ -141,7 +143,7 @@ export const useMatchupStore = defineStore('matchup', () => {
     if (e) throw e
 
     const now = nowMs.value
-    const teamsOnDay = new Map<string, Set<string>>() // date -> Set<nba_team>
+    const teamsOnDay = new Map<string, Map<string, string>>() // date -> Map<nba_team, start_time_utc>
     for (const g of (data ?? []) as {
       game_date: string
       home_team: string
@@ -149,26 +151,34 @@ export const useMatchupStore = defineStore('matchup', () => {
       start_time_utc: string
     }[]) {
       if (Date.parse(g.start_time_utc) <= now) continue
-      let set = teamsOnDay.get(g.game_date)
-      if (!set) {
-        set = new Set()
-        teamsOnDay.set(g.game_date, set)
+      let map = teamsOnDay.get(g.game_date)
+      if (!map) {
+        map = new Map()
+        teamsOnDay.set(g.game_date, map)
       }
-      set.add(g.home_team)
-      set.add(g.away_team)
+      for (const abbr of [g.home_team, g.away_team]) {
+        const prev = map.get(abbr)
+        if (!prev || g.start_time_utc < prev) map.set(abbr, g.start_time_utc)
+      }
     }
 
+    let earliest: string | null = null
     for (const tid of teamIds) {
       for (const day of detail.value[tid] ?? []) {
         if (day.date < start) continue
-        const set = teamsOnDay.get(day.date)
-        if (!set) continue
+        const map = teamsOnDay.get(day.date)
+        if (!map) continue
         for (const r of day.rows) {
-          if (r.player.nba_team && set.has(r.player.nba_team)) out[tid]++
+          const utc = r.player.nba_team ? map.get(r.player.nba_team) : undefined
+          if (utc) {
+            out[tid]++
+            if (!earliest || utc < earliest) earliest = utc
+          }
         }
       }
     }
     remainingByTeam.value = out
+    nextGameUtc.value = earliest
   }
 
   async function loadWeeklyAdds(ws: string, we: string, teamIds: string[]) {
@@ -248,7 +258,7 @@ export const useMatchupStore = defineStore('matchup', () => {
   }
 
   return {
-    weeks, selectedId, scores, view, detail, addsByTeam, remainingByTeam,
+    weeks, selectedId, scores, view, detail, addsByTeam, remainingByTeam, nextGameUtc,
     loading, error, load, totalOf, now: nowMs,
   }
 })
