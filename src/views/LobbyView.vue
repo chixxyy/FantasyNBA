@@ -207,45 +207,47 @@ async function confirmDeleteLeague() {
     <div class="grid gap-4 md:grid-cols-2">
       <!-- 建立聯盟 -->
       <form
-        class="space-y-3 rounded border border-gray-300 bg-white p-4 md:block"
-        :class="lobbyTab === 'create' ? 'block' : 'hidden'"
+        class="flex-col justify-between gap-3 rounded border border-gray-300 bg-white p-4 md:flex"
+        :class="lobbyTab === 'create' ? 'flex' : 'hidden'"
         @submit.prevent="createLeague"
       >
-        <h2 class="text-base font-bold">建立新聯盟（找好友 1v1）</h2>
-        <div>
-          <label class="mb-1 block text-xs font-medium text-gray-600">聯盟名稱</label>
-          <input v-model="leagueName" required placeholder="例如：週末兄弟對決" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
-        </div>
-        <div>
-          <label class="mb-1 block text-xs font-medium text-gray-600">你的隊伍名稱</label>
-          <input v-model="teamNameCreate" required placeholder="例如：台北暴龍隊" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
-        </div>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="space-y-3">
+          <h2 class="text-base font-bold">建立新聯盟（找好友 1v1）</h2>
           <div>
-            <label class="mb-1 block text-xs font-medium text-gray-600">人數上限</label>
-            <select v-model.number="maxTeams" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
-              <option :value="2">2 人 (1v1)</option>
-              <option :value="3">3 人</option>
-              <option :value="4">4 人</option>
-            </select>
+            <label class="mb-1 block text-xs font-medium text-gray-600">聯盟名稱</label>
+            <input v-model="leagueName" required placeholder="例如：週末兄弟對決" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
           </div>
           <div>
-            <label class="mb-1 block text-xs font-medium text-gray-600">選秀輪數</label>
-            <select v-model.number="draftRounds" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
-              <option :value="8">8 輪</option>
-              <option :value="10">10 輪</option>
-              <option :value="12">12 輪</option>
-              <option :value="13">13 輪</option>
-              <option :value="15">15 輪</option>
-            </select>
+            <label class="mb-1 block text-xs font-medium text-gray-600">你的隊伍名稱</label>
+            <input v-model="teamNameCreate" required placeholder="例如：台北暴龍隊" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
           </div>
-          <div>
-            <label class="mb-1 block text-xs font-medium text-gray-600">每週簽約上限</label>
-            <select v-model.number="weeklyLimit" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
-              <option :value="4">4 次</option>
-              <option :value="7">7 次</option>
-              <option :value="10">10 次</option>
-            </select>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">人數上限</label>
+              <select v-model.number="maxTeams" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
+                <option :value="2">2 人 (1v1)</option>
+                <option :value="3">3 人</option>
+                <option :value="4">4 人</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">選秀輪數</label>
+              <select v-model.number="draftRounds" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
+                <option :value="8">8 輪</option>
+                <option :value="10">10 輪</option>
+                <option :value="12">12 輪</option>
+                <option :value="13">13 輪</option>
+                <option :value="15">15 輪</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">每週簽約上限</label>
+              <select v-model.number="weeklyLimit" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
+                <option :value="4">4 次</option>
+                <option :value="7">7 次</option>
+                <option :value="10">10 次</option>
+              </select>
+            </div>
           </div>
         </div>
         <button class="btn-primary w-full !py-2" :disabled="busy">建立聯盟並取得邀請碼</button>
@@ -253,24 +255,26 @@ async function confirmDeleteLeague() {
 
       <!-- 加入聯盟 -->
       <form
-        class="space-y-3 rounded border border-gray-300 bg-white p-4 md:block"
-        :class="lobbyTab === 'join' ? 'block' : 'hidden'"
+        class="flex-col justify-between gap-3 rounded border border-gray-300 bg-white p-4 md:flex"
+        :class="lobbyTab === 'join' ? 'flex' : 'hidden'"
         @submit.prevent="joinLeague"
       >
-        <h2 class="text-base font-bold">輸入邀請碼加入聯盟</h2>
-        <div>
-          <label class="mb-1 block text-xs font-medium text-gray-600">6 碼邀請碼</label>
-          <input
-            v-model="inviteCode"
-            required
-            maxlength="8"
-            placeholder="例如：A1B2C3"
-            class="w-full rounded border border-gray-300 px-3 py-1.5 font-mono text-sm uppercase"
-          />
-        </div>
-        <div>
-          <label class="mb-1 block text-xs font-medium text-gray-600">你的隊伍名稱</label>
-          <input v-model="teamNameJoin" required placeholder="例如：高雄太陽隊" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
+        <div class="space-y-3">
+          <h2 class="text-base font-bold">輸入邀請碼加入聯盟</h2>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600">6 碼邀請碼</label>
+            <input
+              v-model="inviteCode"
+              required
+              maxlength="8"
+              placeholder="例如：A1B2C3"
+              class="w-full rounded border border-gray-300 px-3 py-1.5 font-mono text-sm uppercase"
+            />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600">你的隊伍名稱</label>
+            <input v-model="teamNameJoin" required placeholder="例如：高雄太陽隊" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
+          </div>
         </div>
         <button class="btn-ghost w-full !border-brand !py-2 !text-brand hover:!bg-purple-50" :disabled="busy">
           加入好友聯盟
