@@ -225,6 +225,7 @@ async function cancel(tradeId: string) {
 
 const editingNoteId = ref<string | null>(null)
 const editingNoteText = ref('')
+const noteError = ref('')
 
 const canEditNote = (tr: TradeRow) =>
   tr.status === 'pending' && tr.proposer_team_id === lg.team?.id && !lg.league?.is_archived
@@ -232,16 +233,19 @@ const canEditNote = (tr: TradeRow) =>
 function startEditNote(tr: TradeRow) {
   editingNoteId.value = tr.id
   editingNoteText.value = tr.note ?? ''
+  noteError.value = ''
 }
 
 function cancelEditNote() {
   editingNoteId.value = null
   editingNoteText.value = ''
+  noteError.value = ''
 }
 
 async function saveNote(tradeId: string) {
   busy.value = true
   error.value = ''
+  noteError.value = ''
   notice.value = ''
   try {
     const { error: e } = await supabase.rpc('update_trade_note', {
@@ -254,7 +258,9 @@ async function saveNote(tradeId: string) {
     setNotice('交易備註已更新。')
     await loadAll()
   } catch (e) {
-    error.value = errMsg(e)
+    const msg = errMsg(e)
+    noteError.value = msg
+    error.value = msg
   } finally {
     busy.value = false
   }
@@ -462,23 +468,26 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
             </div>
           </div>
 
-          <div v-if="editingNoteId === tr.id" class="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <input
-              v-model="editingNoteText"
-              type="text"
-              maxlength="120"
-              placeholder="輸入備註（留空可清除）"
-              class="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1 text-xs focus:border-brand focus:outline-none"
-              :disabled="busy"
-              @keyup.enter="saveNote(tr.id)"
-              @keyup.esc="cancelEditNote"
-            />
-            <button type="button" class="btn-primary !py-1 !text-xs" :disabled="busy" @click="saveNote(tr.id)">
-              儲存
-            </button>
-            <button type="button" class="btn-ghost !py-1 !text-xs" :disabled="busy" @click="cancelEditNote">
-              取消
-            </button>
+          <div v-if="editingNoteId === tr.id" class="space-y-1 pt-0.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <input
+                v-model="editingNoteText"
+                type="text"
+                maxlength="120"
+                placeholder="輸入備註（留空可清除）"
+                class="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1 text-xs focus:border-brand focus:outline-none"
+                :disabled="busy"
+                @keyup.enter="saveNote(tr.id)"
+                @keyup.esc="cancelEditNote"
+              />
+              <button type="button" class="btn-primary !py-1 !text-xs" :disabled="busy" @click="saveNote(tr.id)">
+                儲存
+              </button>
+              <button type="button" class="btn-ghost !py-1 !text-xs" :disabled="busy" @click="cancelEditNote">
+                取消
+              </button>
+            </div>
+            <p v-if="noteError" class="text-[11px] text-red-600">{{ noteError }}</p>
           </div>
           <div v-else-if="tr.note || canEditNote(tr)" class="flex items-center gap-1.5 text-gray-600">
             <span v-if="tr.note">備註：{{ tr.note }}</span>
