@@ -35,5 +35,16 @@ router.beforeEach(async (to) => {
     ) {
       return { name: 'draft' }
     }
+    if (lg.league && lg.league.draft_status === 'completed') {
+      if (to.name === 'draft') {
+        return { name: lg.league.game_mode === 'salary_cap' ? 'salary-cap' : 'team' }
+      }
+      if (lg.league.game_mode === 'salary_cap' && (to.name === 'players' || to.name === 'trade')) {
+        return { name: 'salary-cap' }
+      }
+      if (lg.league.game_mode !== 'salary_cap' && to.name === 'salary-cap') {
+        return { name: 'team' }
+      }
+    }
   }
 })

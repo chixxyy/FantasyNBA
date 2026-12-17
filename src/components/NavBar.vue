@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import GuideModal from '@/components/GuideModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLeagueStore } from '@/stores/league'
@@ -8,6 +8,7 @@ import { useLeagueStore } from '@/stores/league'
 const GUIDE_KEY = 'fantasy_guide_seen_v1'
 const auth = useAuthStore()
 const league = useLeagueStore()
+const route = useRoute()
 const router = useRouter()
 const showGuide = ref(false)
 
@@ -54,7 +55,16 @@ const links = computed(() => {
 function onSwitch(e: Event) {
   const tid = (e.target as HTMLSelectElement).value
   league.selectTeam(tid)
-  router.go(0)
+  const lg = league.league
+  let target = route.path
+  if (!lg || lg.draft_status !== 'completed') {
+    target = '/draft'
+  } else if (lg.game_mode === 'salary_cap') {
+    if (['/players', '/trade', '/draft'].includes(target)) target = '/salary-cap'
+  } else {
+    if (['/salary-cap', '/draft'].includes(target)) target = '/team'
+  }
+  window.location.assign(target)
 }
 
 async function logout() {
