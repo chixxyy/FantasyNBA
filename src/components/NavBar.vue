@@ -32,6 +32,15 @@ const links = computed(() => {
       { to: '/lobby', label: '大廳', full: '聯盟大廳', icon: '🏟️' },
     ]
   }
+  if (league.league.game_mode === 'salary_cap') {
+    return [
+      { to: '/salary-cap', label: '組隊', full: '薪資組隊', icon: '💰' },
+      { to: '/team', label: '球隊', full: '我的球隊', icon: '🏀' },
+      { to: '/matchup', label: '對戰', full: '本週對戰', icon: '⚔️' },
+      { to: '/standings', label: '戰績', full: '戰績榜', icon: '🏆' },
+      { to: '/lobby', label: '大廳', full: '聯盟大廳', icon: '🏟️' },
+    ]
+  }
   return [
     { to: '/team', label: '球隊', full: '我的球隊', icon: '🏀' },
     { to: '/matchup', label: '對戰', full: '本週對戰', icon: '⚔️' },

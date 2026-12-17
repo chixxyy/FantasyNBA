@@ -25,6 +25,11 @@ const MESSAGES: [string, string][] = [
   ['TRADE_PLAYERS_REQUIRED', '雙方至少都要選擇 1 位球員。'],
   ['LEAGUE_ARCHIVED', '此聯盟賽季已結束並封存，僅供查閱歷史紀錄。'],
   ['GAME_IN_PROGRESS', '目前仍有 NBA 比賽正在進行中，請等今日比賽結束後再結算封存。'],
+  ['SALARY_CAP_EXCEEDED', '總薪資超過預算上限，請調整陣容。'],
+  ['SALARY_TIER_S_LIMIT', 'S 級頂薪球員（$28 以上）最多只能選 1 位。'],
+  ['SALARY_TIER_A_LIMIT', 'A 級球星（$21–$27）最多只能選 2 位。'],
+  ['NOT_SALARY_CAP_LEAGUE', '此聯盟不是薪資帽模式。'],
+  ['INELIGIBLE_SLOT', '該球員不具備此格位資格。'],
 ]
 
 export function errMsg(e: unknown): string {

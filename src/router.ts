@@ -9,6 +9,7 @@ export const router = createRouter({
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
     { path: '/lobby', name: 'lobby', component: () => import('@/views/LobbyView.vue') },
     { path: '/draft', name: 'draft', component: () => import('@/views/DraftView.vue') },
+    { path: '/salary-cap', name: 'salary-cap', component: () => import('@/views/SalaryCapView.vue') },
     { path: '/team', name: 'team', component: () => import('@/views/MyTeamView.vue') },
     { path: '/matchup', name: 'matchup', component: () => import('@/views/MatchupView.vue') },
     { path: '/players', name: 'players', component: () => import('@/views/PlayersView.vue') },

@@ -70,6 +70,17 @@ const injuredStarters = computed(() =>
   ),
 )
 
+const starterCapacity = computed(() => store.slotDefs.filter((s) => isStarterSlot(s.slot)).length)
+const hasBenchSlots = computed(() => store.slotDefs.some((s) => !isStarterSlot(s.slot)))
+const groupTabs = computed(() => {
+  const tabs: { k: 'all' | 'starters' | 'bench'; l: string }[] = [
+    { k: 'all', l: `全部 (${store.rows.length})` },
+    { k: 'starters', l: `先發 (${starterCapacity.value})` },
+  ]
+  if (hasBenchSlots.value) tabs.push({ k: 'bench', l: '板凳 / IL' })
+  return tabs
+})
+
 const activeStartersCount = computed(() =>
   store.rows.filter(
     (r) =>
@@ -139,11 +150,7 @@ async function handleDrop(playerId: string, playerName: string) {
       <div class="flex items-center gap-1.5 sm:w-auto">
         <div class="flex flex-1 overflow-hidden rounded border border-gray-300 bg-white text-xs sm:flex-initial">
           <button
-            v-for="g in [
-              { k: 'all', l: `全部 (${store.rows.length})` },
-              { k: 'starters', l: '先發 (10)' },
-              { k: 'bench', l: '板凳 / IL' },
-            ] as const"
+            v-for="g in groupTabs"
             :key="g.k"
             class="flex-1 py-1.5 text-center font-medium sm:flex-initial sm:px-2.5"
             :class="viewGroup === g.k ? 'bg-brand text-white' : 'hover:bg-gray-100'"
@@ -156,7 +163,7 @@ async function handleDrop(playerId: string, playerName: string) {
           v-if="store.rows.length"
           class="shrink-0 rounded border border-gray-300 bg-white px-2 py-1.5 text-[11px] font-medium text-gray-700"
         >
-          出賽 <b class="text-brand">{{ activeStartersCount }}</b>/10
+          出賽 <b class="text-brand">{{ activeStartersCount }}</b>/{{ starterCapacity }}
         </span>
       </div>
       <div class="flex w-full overflow-hidden rounded border border-gray-300 bg-white text-xs sm:w-auto">
@@ -182,7 +189,12 @@ async function handleDrop(playerId: string, playerName: string) {
         @update:model-value="store.setDate"
         @limit="onDateLimit"
       />
-      <div v-if="!store.readOnly && store.rows.length" class="flex shrink-0 items-center gap-1 sm:gap-1.5">
+      <div v-if="!store.readOnly && league.league?.game_mode === 'salary_cap'" class="flex shrink-0 items-center">
+        <RouterLink to="/salary-cap" class="btn-primary !px-2.5 !py-1 !text-xs sm:!px-3 sm:!py-1.5">
+          💰 調整陣容
+        </RouterLink>
+      </div>
+      <div v-else-if="!store.readOnly && store.rows.length" class="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <button
           type="button"
           class="btn-primary !px-2 !py-1 !text-xs sm:!px-3 sm:!py-1.5"

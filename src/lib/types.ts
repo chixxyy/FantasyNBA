@@ -16,6 +16,8 @@ export interface League {
   draft_order?: string[]
   draft_rounds?: number
   is_archived?: boolean
+  game_mode?: 'standard' | 'sprint' | 'salary_cap'
+  salary_cap?: number
 }
 
 export interface Team {

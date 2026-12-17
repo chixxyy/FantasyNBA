@@ -16,9 +16,24 @@ const roster = useRosterStore()
 // 建立聯盟
 const leagueName = ref('')
 const teamNameCreate = ref('')
+const gameMode = ref<'standard' | 'sprint' | 'salary_cap'>('standard')
 const maxTeams = ref(2)
 const draftRounds = ref(12)
 const weeklyLimit = ref(7)
+
+function selectGameMode(mode: 'standard' | 'sprint' | 'salary_cap') {
+  gameMode.value = mode
+  if (mode === 'sprint') {
+    draftRounds.value = 6
+    weeklyLimit.value = 2
+  } else if (mode === 'salary_cap') {
+    draftRounds.value = 6
+    weeklyLimit.value = 0
+  } else {
+    draftRounds.value = 12
+    weeklyLimit.value = 7
+  }
+}
 
 // 加入聯盟
 const inviteCode = ref('')
@@ -40,12 +55,13 @@ async function createLeague() {
       p_max_teams: maxTeams.value,
       p_draft_rounds: draftRounds.value,
       p_weekly_limit: weeklyLimit.value,
+      p_game_mode: gameMode.value,
     })
     if (e) throw e
     const res = data as { team_id: string }
     await lg.refresh()
     lg.selectTeam(res.team_id)
-    router.push('/draft')
+    router.push(lg.league?.game_mode === 'salary_cap' ? '/salary-cap' : '/draft')
   } catch (e) {
     error.value = errMsg(e)
   } finally {
@@ -65,7 +81,7 @@ async function joinLeague() {
     const res = data as { team_id: string }
     await lg.refresh()
     lg.selectTeam(res.team_id)
-    router.push('/draft')
+    router.push(lg.league?.game_mode === 'salary_cap' ? '/salary-cap' : '/draft')
   } catch (e) {
     error.value = errMsg(e)
   } finally {
@@ -117,7 +133,6 @@ async function confirmDeleteLeague() {
 
 <template>
   <div class="space-y-4">
-    <h1 class="text-lg font-bold">聯盟大廳</h1>
     <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>
 
     <!-- 我的聯盟列表 -->
@@ -131,6 +146,18 @@ async function confirmDeleteLeague() {
         >
           <div>
             <span class="font-semibold">{{ e.league.name }}</span>
+            <span
+              v-if="e.league.game_mode === 'sprint'"
+              class="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800"
+            >
+              快閃
+            </span>
+            <span
+              v-else-if="e.league.game_mode === 'salary_cap'"
+              class="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800"
+            >
+              薪資
+            </span>
             <span class="ml-2 text-xs text-gray-500">隊伍：{{ e.team.name }}</span>
             <span
               v-if="e.league.invite_code"
@@ -214,6 +241,44 @@ async function confirmDeleteLeague() {
         <div class="space-y-3">
           <h2 class="text-base font-bold">建立新聯盟（找好友 1v1）</h2>
           <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600">賽制模式</label>
+            <div class="grid grid-cols-3 gap-1.5 text-xs">
+              <button
+                type="button"
+                class="rounded border px-2 py-1.5 font-semibold transition"
+                :class="gameMode === 'standard' ? 'border-brand bg-brand text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'"
+                @click="selectGameMode('standard')"
+              >
+                經典
+              </button>
+              <button
+                type="button"
+                class="rounded border px-2 py-1.5 font-semibold transition"
+                :class="gameMode === 'sprint' ? 'border-brand bg-brand text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'"
+                @click="selectGameMode('sprint')"
+              >
+                快閃
+              </button>
+              <button
+                type="button"
+                class="rounded border px-2 py-1.5 font-semibold transition"
+                :class="gameMode === 'salary_cap' ? 'border-brand bg-brand text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'"
+                @click="selectGameMode('salary_cap')"
+              >
+                薪資
+              </button>
+            </div>
+            <p class="mt-1 text-[11px] text-gray-500">
+              {{
+                gameMode === 'salary_cap'
+                  ? '免選秀、先搶先贏（不撞將）！1 週對戰，用 $100 預算挑滿 6 名先發。'
+                  : gameMode === 'sprint'
+                    ? '只打本週 1 週（6 先發 + 1 板凳），快速選秀打完即結算。'
+                    : '完整多週對戰（10 先發 + 4 板凳 + 2 傷兵）。'
+              }}
+            </p>
+          </div>
+          <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">聯盟名稱</label>
             <input v-model="leagueName" required placeholder="例如：兄弟對決" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
           </div>
@@ -221,7 +286,7 @@ async function confirmDeleteLeague() {
             <label class="mb-1 block text-xs font-medium text-gray-600">你的隊伍名稱</label>
             <input v-model="teamNameCreate" required placeholder="例如：台北暴龍" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
           </div>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid gap-2" :class="gameMode === 'salary_cap' ? 'grid-cols-1' : 'grid-cols-3'">
             <div>
               <label class="mb-1 block text-xs font-medium text-gray-600">人數上限</label>
               <select v-model.number="maxTeams" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
@@ -230,9 +295,10 @@ async function confirmDeleteLeague() {
                 <option :value="4">4 人</option>
               </select>
             </div>
-            <div>
+            <div v-if="gameMode !== 'salary_cap'">
               <label class="mb-1 block text-xs font-medium text-gray-600">選秀輪數</label>
               <select v-model.number="draftRounds" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
+                <option :value="6">6 輪（快閃）</option>
                 <option :value="8">8 輪</option>
                 <option :value="10">10 輪</option>
                 <option :value="12">12 輪</option>
@@ -240,9 +306,10 @@ async function confirmDeleteLeague() {
                 <option :value="15">15 輪</option>
               </select>
             </div>
-            <div>
+            <div v-if="gameMode !== 'salary_cap'">
               <label class="mb-1 block text-xs font-medium text-gray-600">每週簽約上限</label>
               <select v-model.number="weeklyLimit" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
+                <option :value="2">2 次</option>
                 <option :value="4">4 次</option>
                 <option :value="7">7 次</option>
                 <option :value="10">10 次</option>
@@ -273,7 +340,7 @@ async function confirmDeleteLeague() {
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">你的隊伍名稱</label>
-            <input v-model="teamNameJoin" required placeholder="例如：高雄太陽隊" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
+            <input v-model="teamNameJoin" required placeholder="例如：高雄太陽" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
           </div>
         </div>
         <button class="btn-ghost w-full !border-brand !py-2 !text-brand hover:!bg-purple-50" :disabled="busy">
