@@ -432,7 +432,7 @@ async function saveLineup() {
                 v-else-if="p.owner_team_id && p.owner_team_id !== lg.team?.id"
                 class="text-[11px] text-gray-400"
               >
-                {{ p.owner_team_name ?? '他隊' }} 已選
+                已被選
               </span>
               <span
                 v-else-if="blockReason(p)"
