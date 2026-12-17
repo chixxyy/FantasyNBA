@@ -2,10 +2,10 @@ name: Sync NBA Data
 
 on:
   schedule:
-    # 比賽時段：每天 UTC 00:00-07:30（台灣時間 08:00-15:30）每 30 分鐘同步一次即時比分與賽後數據
-    - cron: '0,30 0-7 * * *'
-    # 每週一 UTC 07:35（台灣時間 15:35）補齊過去 7 天與未來 14 天賽程
-    - cron: '35 7 * * 1'
+    # 比賽時段：每天 UTC 00:17-08:47（台灣時間 08:17-16:47）避開整點/半點尖峰，每 30 分鐘同步一次
+    - cron: '17,47 0-8 * * *'
+    # 每週一 UTC 08:52（台灣時間 16:52）補齊過去 7 天與未來 14 天賽程
+    - cron: '52 8 * * 1'
   workflow_dispatch:
 
 jobs:
@@ -26,7 +26,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          if [ "${{ github.event.schedule }}" = "35 7 * * 1" ]; then
+          if [ "${{ github.event.schedule }}" = "52 8 * * 1" ]; then
             npx tsx scripts/sync-nba-data.ts --days=7 --schedule
           else
             npx tsx scripts/sync-nba-data.ts
