@@ -333,10 +333,11 @@ async function saveLineup() {
 
     <!-- 球員薪資池 -->
     <div class="w-full max-w-full overflow-x-auto rounded border border-gray-300 bg-white" :class="{ 'opacity-60': loading }">
-      <table class="tbl min-w-[640px]">
+      <table class="tbl min-w-[680px]">
         <thead>
           <tr>
-            <th class="sticky left-0 z-10 text-left">球員</th>
+            <th class="sticky left-0 z-10 w-14 text-center sm:w-16">操作</th>
+            <th class="sticky left-14 z-10 min-w-[140px] text-left sm:left-16 sm:min-w-[180px]">球員</th>
             <th class="text-right">薪資</th>
             <th class="text-right">PTS</th>
             <th class="text-right">REB</th>
@@ -344,12 +345,29 @@ async function saveLineup() {
             <th class="text-right">3PM</th>
             <th class="text-right">ST</th>
             <th class="text-right">BLK</th>
-            <th class="text-center">操作</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="p in pool" :key="p.id" class="bg-white">
-            <td class="sticky left-0 z-10 bg-inherit">
+          <tr v-for="p in pool" :key="p.id" class="bg-white hover:bg-gray-50">
+            <td class="sticky left-0 z-10 bg-inherit text-center">
+              <span v-if="selectedIds.has(p.id)" class="text-xs font-semibold text-emerald-700">已選</span>
+              <span
+                v-else-if="p.owner_team_id && p.owner_team_id !== lg.team?.id"
+                class="text-[11px] text-gray-400"
+              >
+                {{ p.owner_team_name ?? '他隊' }} 已選
+              </span>
+              <button
+                v-else
+                type="button"
+                class="btn-primary !px-2 !py-0.5 !text-xs"
+                :disabled="lg.league?.is_archived || filledCount >= 6"
+                @click="addPlayer(p)"
+              >
+                加入
+              </button>
+            </td>
+            <td class="sticky left-14 z-10 bg-inherit sm:left-16">
               <PlayerCell :player="p" />
             </td>
             <td class="stat font-bold text-brand">
@@ -362,24 +380,6 @@ async function saveLineup() {
             <td class="stat">{{ Number(p.tpm).toFixed(1) }}</td>
             <td class="stat">{{ Number(p.stl).toFixed(1) }}</td>
             <td class="stat">{{ Number(p.blk).toFixed(1) }}</td>
-            <td class="text-center">
-              <span v-if="selectedIds.has(p.id)" class="text-xs font-semibold text-emerald-700">已選</span>
-              <span
-                v-else-if="p.owner_team_id && p.owner_team_id !== lg.team?.id"
-                class="text-[11px] text-gray-400"
-              >
-                {{ p.owner_team_name ?? '他隊' }} 已選
-              </span>
-              <button
-                v-else
-                type="button"
-                class="btn-primary !px-2.5 !py-1 !text-xs"
-                :disabled="lg.league?.is_archived || filledCount >= 6"
-                @click="addPlayer(p)"
-              >
-                加入
-              </button>
-            </td>
           </tr>
         </tbody>
       </table>
