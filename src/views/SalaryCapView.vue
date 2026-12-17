@@ -122,6 +122,23 @@ async function initRoster() {
     p_offset: 0,
   })
   const salMap = new Map(((data ?? []) as PoolPlayer[]).map((p) => [p.id, p]))
+  const missing = roster.rows.filter((r) => r.slot in SLOTS.reduce((a, s) => ({ ...a, [s]: true }), {} as Record<string, boolean>) && !salMap.has(r.player.id))
+  if (missing.length) {
+    const extra = await Promise.all(
+      missing.map((r) =>
+        supabase.rpc('get_salary_cap_pool', {
+          p_league_id: lg.league!.id,
+          p_search: r.player.full_name,
+          p_position: null,
+          p_limit: 10,
+          p_offset: 0,
+        }),
+      ),
+    )
+    for (const res of extra) {
+      for (const p of (res.data ?? []) as PoolPlayer[]) salMap.set(p.id, p)
+    }
+  }
   const next: Record<string, PoolPlayer | null> = { PG: null, SG: null, SF: null, PF: null, C: null, UTIL: null }
   for (const r of roster.rows) {
     if (r.slot in next) {
@@ -169,6 +186,27 @@ function setTier(t: string) {
   fetchPool()
 }
 
+function findTargetSlot(p: PoolPlayer): string | null {
+  const direct = SLOTS.find((s) => !lineup.value[s] && slotEligible(p, s))
+  if (direct) return direct
+  // If UTIL is occupied by someone who can move to an empty primary slot, free UTIL for p
+  const utilPlayer = lineup.value.UTIL
+  if (utilPlayer) {
+    const moveTo = SLOTS.find((s) => s !== 'UTIL' && !lineup.value[s] && slotEligible(utilPlayer, s))
+    if (moveTo) return 'UTIL'
+  }
+  return null
+}
+
+function blockReason(p: PoolPlayer): string | null {
+  if (filledCount.value >= 6) return '已滿 6 人'
+  if (p.salary >= 28 && sCount.value >= 1) return 'S級已滿'
+  if (p.salary >= 21 && p.salary <= 27 && aCount.value >= 2) return 'A級已滿'
+  if (p.salary > remaining.value) return '預算不足'
+  if (!findTargetSlot(p)) return '無對應空位'
+  return null
+}
+
 function addPlayer(p: PoolPlayer) {
   if (lg.league?.is_archived) return
   if (selectedIds.value.has(p.id)) return
@@ -182,12 +220,24 @@ function addPlayer(p: PoolPlayer) {
     error.value = 'A 級球星（$21–$27）最多只能選 2 位。'
     return
   }
-  const targetSlot = SLOTS.find((s) => !lineup.value[s] && slotEligible(p, s))
-  if (!targetSlot) {
-    error.value = '沒有符合該球員位置的空餘先發格位，請先移除一位球員。'
+  if (p.salary > remaining.value) {
+    error.value = `剩餘預算不足（需 $${p.salary}，目前剩 $${remaining.value}）。`
     return
   }
-  lineup.value = { ...lineup.value, [targetSlot]: p }
+  const direct = SLOTS.find((s) => !lineup.value[s] && slotEligible(p, s))
+  if (direct) {
+    lineup.value = { ...lineup.value, [direct]: p }
+    return
+  }
+  const utilPlayer = lineup.value.UTIL
+  const moveTo = utilPlayer
+    ? SLOTS.find((s) => s !== 'UTIL' && !lineup.value[s] && slotEligible(utilPlayer, s))
+    : undefined
+  if (utilPlayer && moveTo) {
+    lineup.value = { ...lineup.value, [moveTo]: utilPlayer, UTIL: p }
+    return
+  }
+  error.value = '沒有符合該球員位置的空餘先發格位，請先移除一位球員。'
 }
 
 const pendingRemove = ref<{ slot: string; player: PoolPlayer } | null>(null)
@@ -372,11 +422,17 @@ async function saveLineup() {
               >
                 {{ p.owner_team_name ?? '他隊' }} 已選
               </span>
+              <span
+                v-else-if="blockReason(p)"
+                class="text-[11px] text-gray-400"
+              >
+                {{ blockReason(p) }}
+              </span>
               <button
                 v-else
                 type="button"
                 class="btn-primary !px-2 !py-0.5 !text-xs"
-                :disabled="lg.league?.is_archived || filledCount >= 6"
+                :disabled="lg.league?.is_archived"
                 @click="addPlayer(p)"
               >
                 加入
