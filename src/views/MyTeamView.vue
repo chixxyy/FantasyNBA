@@ -172,7 +172,7 @@ async function handleDrop(playerId: string, playerName: string) {
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-nowrap items-center justify-between gap-1.5">
       <DatePicker
         :model-value="store.date"
         :today="store.today"
@@ -182,10 +182,10 @@ async function handleDrop(playerId: string, playerName: string) {
         @update:model-value="store.setDate"
         @limit="onDateLimit"
       />
-      <div v-if="!store.readOnly && store.rows.length" class="flex flex-wrap gap-1.5">
+      <div v-if="!store.readOnly && store.rows.length" class="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <button
           type="button"
-          class="btn-primary !py-1.5"
+          class="btn-primary !px-2 !py-1 !text-xs sm:!px-3 sm:!py-1.5"
           :disabled="store.loading || store.saving"
           @click="store.autoArrangeWeek"
         >
@@ -193,7 +193,7 @@ async function handleDrop(playerId: string, playerName: string) {
         </button>
         <button
           type="button"
-          class="btn-danger !py-1.5"
+          class="btn-danger !px-2 !py-1 !text-xs sm:!px-3 sm:!py-1.5"
           :disabled="store.loading || store.saving"
           @click="showDropModal = true"
         >

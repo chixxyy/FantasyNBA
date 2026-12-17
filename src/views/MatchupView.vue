@@ -57,6 +57,11 @@ const nextGameLabel = computed(() => {
 })
 
 const v = computed(() => store.view)
+const currentWeekIndex = computed(() => store.weeks.findIndex((w) => w.id === store.selectedId))
+function shiftWeek(delta: number) {
+  const next = store.weeks[currentWeekIndex.value + delta]
+  if (next) store.load(next.id)
+}
 const byKey = computed(() => new Map((v.value?.cats ?? []).map((c) => [c.key, c])))
 
 const sides = computed(() =>
@@ -89,6 +94,16 @@ watch(
 )
 
 const currentDay = computed(() => activeDays.value.find((d) => d.date === activeDate.value) ?? activeDays.value[0])
+const currentDayIndex = computed(() =>
+  currentDay.value ? activeDays.value.findIndex((d) => d.date === currentDay.value!.date) : -1,
+)
+function shiftDay(delta: number) {
+  const next = activeDays.value[currentDayIndex.value + delta]
+  if (next) activeDate.value = next.date
+}
+const isNoGameDay = computed(() =>
+  Boolean(currentDay.value && !store.loading && (store.gamesByDate[currentDay.value.date] ?? 0) === 0),
+)
 
 const cell = (key: string, side: 'l' | 'r') => {
   const c = byKey.value.get(key as never)
@@ -107,28 +122,47 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
     <template v-if="v">
       <!-- 週次切換 + 計分頭 -->
       <section class="rounded border border-gray-300 bg-white p-3 text-center">
-        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
-          <div class="flex items-center gap-2">
-            <span>本週賽程 {{ fmtDay(v.weekStart) }} – {{ fmtDay(v.weekEnd) }}</span>
+        <div class="flex flex-nowrap items-center justify-between gap-1.5 text-[11px] text-gray-500">
+          <span class="min-w-0 truncate">
+            <span class="sm:hidden">{{ v.weekStart.slice(5).replace('-', '/') }}–{{ v.weekEnd.slice(5).replace('-', '/') }}</span>
+            <span class="hidden sm:inline">本週賽程 {{ fmtDay(v.weekStart) }} – {{ fmtDay(v.weekEnd) }}</span>
+          </span>
+          <div class="flex shrink-0 items-center gap-1">
             <button
               type="button"
               class="rounded border border-gray-200 px-1.5 py-0.5 text-[10px] hover:bg-gray-100"
               title="立即重新整理"
               @click="store.load(store.selectedId ?? undefined, true)"
             >
-              ↻ {{ updatedLabel ? `更新於 ${updatedLabel}` : '重新整理' }}
+              ↻ <template v-if="updatedLabel"><span class="hidden sm:inline">更新於 </span>{{ updatedLabel }}</template><template v-else>重整</template>
             </button>
+            <div
+              v-if="store.weeks.length > 1"
+              class="inline-flex items-center overflow-hidden rounded border border-gray-300 bg-white text-gray-700"
+            >
+              <button
+                type="button"
+                class="px-1.5 py-0.5 text-xs hover:bg-gray-100 disabled:opacity-40"
+                :disabled="currentWeekIndex <= 0"
+                aria-label="上一週"
+                @click="shiftWeek(-1)"
+              >
+                ‹
+              </button>
+              <span class="border-x border-gray-300 px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
+                第 {{ currentWeekIndex + 1 }} 週
+              </span>
+              <button
+                type="button"
+                class="px-1.5 py-0.5 text-xs hover:bg-gray-100 disabled:opacity-40"
+                :disabled="currentWeekIndex < 0 || currentWeekIndex >= store.weeks.length - 1"
+                aria-label="下一週"
+                @click="shiftWeek(1)"
+              >
+                ›
+              </button>
+            </div>
           </div>
-          <select
-            v-if="store.weeks.length > 1"
-            :value="store.selectedId"
-            class="rounded border border-gray-300 bg-white px-2 py-0.5 text-xs text-gray-800"
-            @change="store.load(($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="(w, i) in store.weeks" :key="w.id" :value="w.id">
-              第 {{ i + 1 }} 週 ({{ fmtDay(w.week_start) }})
-            </option>
-          </select>
         </div>
 
         <div class="mt-2 flex flex-wrap items-center justify-center gap-x-2.5 text-base font-bold sm:text-xl">
@@ -190,22 +224,37 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
             </button>
           </div>
 
-          <div class="flex max-w-full gap-1 overflow-x-auto">
+          <div class="flex items-center overflow-hidden rounded border border-gray-300 bg-white">
             <button
-              v-for="d in activeDays"
-              :key="d.date"
-              class="shrink-0 rounded px-2 py-1 text-[11px] font-medium"
-              :class="
-                d.date === currentDay.date
-                  ? 'bg-nav text-white'
-                  : 'bg-white text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50'
-              "
-              @click="activeDate = d.date"
+              type="button"
+              class="px-2.5 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-40"
+              :disabled="currentDayIndex <= 0"
+              aria-label="前一天"
+              @click="shiftDay(-1)"
             >
-              {{ fmtDay(d.date) }}
+              ‹
+            </button>
+            <span class="border-x border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-800 tabular-nums">
+              {{ fmtDay(currentDay.date) }}
+            </span>
+            <button
+              type="button"
+              class="px-2.5 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-40"
+              :disabled="currentDayIndex < 0 || currentDayIndex >= activeDays.length - 1"
+              aria-label="後一天"
+              @click="shiftDay(1)"
+            >
+              ›
             </button>
           </div>
         </div>
+
+        <p
+          v-if="isNoGameDay"
+          class="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900"
+        >
+          📅 本日（{{ fmtDay(currentDay.date) }}）NBA 無賽事安排（休兵日）。
+        </p>
 
         <div class="w-full max-w-full overflow-x-auto rounded border border-gray-300 bg-white">
           <table class="tbl min-w-[700px]">

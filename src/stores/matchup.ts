@@ -53,6 +53,7 @@ export const useMatchupStore = defineStore('matchup', () => {
   const detail = ref<Record<string, DetailDay[]>>({})
   const addsByTeam = ref<Record<string, number>>({})
   const remainingByTeam = ref<Record<string, number>>({})
+  const gamesByDate = ref<Record<string, number>>({})
   const nextGameUtc = ref<string | null>(null)
   const lastUpdated = ref<number | null>(null)
   const loading = ref(false)
@@ -116,6 +117,7 @@ export const useMatchupStore = defineStore('matchup', () => {
       await Promise.all([
         loadDetail(m.week_start, m.week_end, [m.team_a_id, m.team_b_id]),
         loadWeeklyAdds(m.week_start, m.week_end, [m.team_a_id, m.team_b_id]),
+        loadWeekGameCounts(m.week_start, m.week_end),
       ])
       await loadRemainingGames(m.week_start, m.week_end, [m.team_a_id, m.team_b_id])
       lastUpdated.value = Date.now()
@@ -181,6 +183,20 @@ export const useMatchupStore = defineStore('matchup', () => {
     }
     remainingByTeam.value = out
     nextGameUtc.value = earliest
+  }
+
+  async function loadWeekGameCounts(ws: string, we: string) {
+    const { data, error: e } = await supabase
+      .from('nba_games')
+      .select('game_date')
+      .gte('game_date', ws)
+      .lte('game_date', we)
+    if (e) throw e
+    const map: Record<string, number> = {}
+    for (const row of (data ?? []) as { game_date: string }[]) {
+      map[row.game_date] = (map[row.game_date] ?? 0) + 1
+    }
+    gamesByDate.value = map
   }
 
   async function loadWeeklyAdds(ws: string, we: string, teamIds: string[]) {
@@ -260,7 +276,7 @@ export const useMatchupStore = defineStore('matchup', () => {
   }
 
   return {
-    weeks, selectedId, scores, view, detail, addsByTeam, remainingByTeam, nextGameUtc, lastUpdated,
+    weeks, selectedId, scores, view, detail, addsByTeam, remainingByTeam, gamesByDate, nextGameUtc, lastUpdated,
     loading, error, load, totalOf, now: nowMs,
   }
 })
