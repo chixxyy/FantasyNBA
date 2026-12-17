@@ -24,6 +24,13 @@ interface PoolPlayer extends Player {
 
 const SLOTS = ['PG', 'SG', 'SF', 'PF', 'C', 'UTIL'] as const
 const POSITIONS = ['', 'PG', 'SG', 'SF', 'PF', 'C'] as const
+const TIERS = [
+  { key: '', label: '全階級' },
+  { key: 'S', label: 'S ($28+)' },
+  { key: 'A', label: 'A ($21–27)' },
+  { key: 'B', label: 'B ($13–20)' },
+  { key: 'C', label: 'C ($5–12)' },
+] as const
 const PAGE_SIZE = 20
 
 const lg = useLeagueStore()
@@ -31,6 +38,7 @@ const roster = useRosterStore()
 
 const search = ref('')
 const position = ref('')
+const tier = ref('')
 const page = ref(0)
 const pool = ref<PoolPlayer[]>([])
 const hasMore = ref(false)
@@ -88,6 +96,7 @@ async function fetchPool() {
       p_position: position.value || null,
       p_limit: PAGE_SIZE + 1,
       p_offset: page.value * PAGE_SIZE,
+      p_tier: tier.value || null,
     })
     if (e) throw e
     const list = (data ?? []) as PoolPlayer[]
@@ -149,6 +158,12 @@ watch(search, () => {
 
 function setPosition(pos: string) {
   position.value = pos
+  page.value = 0
+  fetchPool()
+}
+
+function setTier(t: string) {
+  tier.value = t
   page.value = 0
   fetchPool()
 }
@@ -217,7 +232,7 @@ async function saveLineup() {
       <div>
         <h1 class="text-lg font-bold">薪資組隊</h1>
         <p class="text-xs text-gray-500">
-          免選秀、先搶先贏（不撞將）！${{ cap }} 預算內選滿 6 人，限 <b>S 級($28+) 1 名</b>、<b>A 級($21–$27) 2 名</b>，本週限換 <b>{{ swapLimit }}</b> 人次。
+          免選秀、先搶先贏 ${{ cap }} 預算內選滿 6 人，限 <b>S 級($28+) 1 名</b>、<b>A 級($21–$27) 2 名</b>，本週限換 <b>{{ swapLimit }}</b> 人次。
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -300,6 +315,18 @@ async function saveLineup() {
           @click="setPosition(pos)"
         >
           {{ pos || '全部' }}
+        </button>
+      </div>
+      <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
+        <button
+          v-for="t in TIERS"
+          :key="t.key || 'ALL_TIER'"
+          type="button"
+          class="px-2 py-1.5 font-medium"
+          :class="tier === t.key ? 'bg-brand text-white' : 'hover:bg-gray-100'"
+          @click="setTier(t.key)"
+        >
+          {{ t.label }}
         </button>
       </div>
     </div>

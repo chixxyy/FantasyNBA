@@ -271,7 +271,7 @@ async function confirmDeleteLeague() {
             <p class="mt-1 text-[11px] text-gray-500">
               {{
                 gameMode === 'salary_cap'
-                  ? '免選秀、先搶先贏（不撞將）！1 週對戰，用 $100 預算挑滿 6 名先發。'
+                  ? '免選秀、先搶先贏 1 週對戰，用 $100 預算挑滿 6 名先發。'
                   : gameMode === 'sprint'
                     ? '只打本週 1 週（6 先發 + 1 板凳），快速選秀打完即結算。'
                     : '完整多週對戰（10 先發 + 4 板凳 + 2 傷兵）。'

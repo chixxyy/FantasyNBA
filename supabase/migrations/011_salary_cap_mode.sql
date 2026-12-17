@@ -153,13 +153,15 @@ end $$;
 
 -- Player pool with computed salary ($5~$36, requires l14 gp>=3 else season avg)
 drop function if exists public.get_salary_cap_pool(uuid, text, text, int, int);
+drop function if exists public.get_salary_cap_pool(uuid, text, text, int, int, text);
 
 create or replace function public.get_salary_cap_pool(
   p_league_id uuid,
   p_search text default null,
   p_position text default null,
   p_limit int default 50,
-  p_offset int default 0
+  p_offset int default 0,
+  p_tier text default null
 ) returns table (
   id uuid, nba_person_id int, full_name text, nba_team text, positions text[], status text,
   gp int, pts numeric, reb numeric, ast numeric, stl numeric, blk numeric, tpm numeric, tov numeric,
@@ -186,26 +188,36 @@ begin
          from public.players p
          left join l14 l on l.player_id = p.id
          left join ssn s on s.player_id = p.id
+       ),
+       scored as (
+         select
+           p.id, p.nba_person_id, p.full_name, p.nba_team, p.positions, p.status,
+           e.gp, e.pts, e.reb, e.ast, e.stl, e.blk, e.tpm, e.tov,
+           public.player_salary(e.pts, e.reb, e.ast, e.stl, e.blk, e.tpm, e.tov) as salary,
+           tp.team_id as owner_team_id,
+           t.name as owner_team_name
+         from public.players p
+         join eff e on e.id = p.id
+         left join public.team_players tp on tp.league_id = p_league_id and tp.player_id = p.id
+         left join public.teams t on t.id = tp.team_id
+         where (nullif(trim(p_search), '') is null or p.full_name ilike '%' || trim(p_search) || '%')
+           and (nullif(trim(p_position), '') is null or p_position = any(p.positions))
        )
-  select
-    p.id, p.nba_person_id, p.full_name, p.nba_team, p.positions, p.status,
-    e.gp, e.pts, e.reb, e.ast, e.stl, e.blk, e.tpm, e.tov,
-    public.player_salary(e.pts, e.reb, e.ast, e.stl, e.blk, e.tpm, e.tov) as salary,
-    tp.team_id as owner_team_id,
-    t.name as owner_team_name
-  from public.players p
-  join eff e on e.id = p.id
-  left join public.team_players tp on tp.league_id = p_league_id and tp.player_id = p.id
-  left join public.teams t on t.id = tp.team_id
-  where (nullif(trim(p_search), '') is null or p.full_name ilike '%' || trim(p_search) || '%')
-    and (nullif(trim(p_position), '') is null or p_position = any(p.positions))
-  order by salary desc, e.pts desc, p.full_name
+  select * from scored sc
+  where (
+    nullif(trim(p_tier), '') is null
+    or (p_tier = 'S' and sc.salary >= 28)
+    or (p_tier = 'A' and sc.salary between 21 and 27)
+    or (p_tier = 'B' and sc.salary between 13 and 20)
+    or (p_tier = 'C' and sc.salary <= 12)
+  )
+  order by sc.salary desc, sc.pts desc, sc.full_name
   limit least(greatest(p_limit, 1), 200)
   offset greatest(p_offset, 0);
 end $$;
 
-revoke all on function public.get_salary_cap_pool(uuid, text, text, int, int) from public, anon;
-grant execute on function public.get_salary_cap_pool(uuid, text, text, int, int) to authenticated;
+revoke all on function public.get_salary_cap_pool(uuid, text, text, int, int, text) from public, anon;
+grant execute on function public.get_salary_cap_pool(uuid, text, text, int, int, text) to authenticated;
 
 -- Save salary cap lineup (S>=28 max 1, A 21..27 max 2, max 3 swaps/week)
 create or replace function public.save_salary_cap_roster(
