@@ -25,6 +25,7 @@ const rosterStore = useRosterStore()
 
 const teams = ref<Team[]>([])
 const rosters = ref<Record<string, Player[]>>({}) // team_id -> players
+const statsByPlayer = ref<Record<string, { pts: number; reb: number; ast: number; fg_pct: number }>>({})
 const extraPlayers = ref<Record<string, { id: string; full_name: string }>>({})
 const trades = ref<TradeRow[]>([])
 const targetTeamId = ref('')
@@ -100,6 +101,21 @@ async function loadAll() {
     for (const k of Object.keys(map)) map[k].sort((a, b) => a.full_name.localeCompare(b.full_name))
     rosters.value = map
     trades.value = trRes.data as TradeRow[]
+
+    // Fetch season stats once for roster players not yet cached in statsByPlayer
+    const allRosterIds = Object.values(map).flat().map((p) => p.id)
+    const missingStatIds = allRosterIds.filter((id) => !(id in statsByPlayer.value))
+    if (missingStatIds.length) {
+      const { data: st } = await supabase.rpc('player_period_stats', {
+        p_days: null,
+        p_player_ids: missingStatIds,
+      })
+      const nextStats = { ...statsByPlayer.value }
+      for (const s of (st ?? []) as { player_id: string; pts: number; reb: number; ast: number; fg_pct: number }[]) {
+        nextStats[s.player_id] = s
+      }
+      statsByPlayer.value = nextStats
+    }
 
     // Resolve names for players in trade history who were since dropped to free agency
     const onRoster = new Set(Object.values(map).flat().map((p) => p.id))
@@ -309,7 +325,21 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
             <li v-for="p in myPlayers" :key="p.id">
               <label class="flex cursor-pointer items-center gap-2.5 px-3 py-1.5 hover:bg-gray-50">
                 <input v-model="giveIds" type="checkbox" :value="p.id" />
-                <PlayerCell :player="p" class="flex-1" />
+                <PlayerCell :player="p" class="min-w-0 flex-1" />
+                <div v-if="statsByPlayer[p.id]" class="grid shrink-0 grid-cols-3 gap-2 text-right leading-tight">
+                  <div>
+                    <div class="text-[9px] text-gray-400">PTS</div>
+                    <div class="stat text-[11px] font-semibold text-gray-700">{{ Number(statsByPlayer[p.id].pts).toFixed(1) }}</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] text-gray-400">REB</div>
+                    <div class="stat text-[11px] font-semibold text-gray-700">{{ Number(statsByPlayer[p.id].reb).toFixed(1) }}</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] text-gray-400">AST</div>
+                    <div class="stat text-[11px] font-semibold text-gray-700">{{ Number(statsByPlayer[p.id].ast).toFixed(1) }}</div>
+                  </div>
+                </div>
               </label>
             </li>
           </ul>
@@ -325,7 +355,21 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
             <li v-for="p in theirPlayers" :key="p.id">
               <label class="flex cursor-pointer items-center gap-2.5 px-3 py-1.5 hover:bg-gray-50">
                 <input v-model="getIds" type="checkbox" :value="p.id" />
-                <PlayerCell :player="p" class="flex-1" />
+                <PlayerCell :player="p" class="min-w-0 flex-1" />
+                <div v-if="statsByPlayer[p.id]" class="grid shrink-0 grid-cols-3 gap-2 text-right leading-tight">
+                  <div>
+                    <div class="text-[9px] text-gray-400">PTS</div>
+                    <div class="stat text-[11px] font-semibold text-gray-700">{{ Number(statsByPlayer[p.id].pts).toFixed(1) }}</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] text-gray-400">REB</div>
+                    <div class="stat text-[11px] font-semibold text-gray-700">{{ Number(statsByPlayer[p.id].reb).toFixed(1) }}</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] text-gray-400">AST</div>
+                    <div class="stat text-[11px] font-semibold text-gray-700">{{ Number(statsByPlayer[p.id].ast).toFixed(1) }}</div>
+                  </div>
+                </div>
               </label>
             </li>
           </ul>
