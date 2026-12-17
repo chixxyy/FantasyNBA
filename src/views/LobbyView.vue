@@ -177,6 +177,12 @@ async function confirmLeaveLeague() {
             >
               薪資
             </span>
+            <span
+              v-else
+              class="ml-1.5 rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800"
+            >
+              經典
+            </span>
             <span class="ml-2 text-xs text-gray-500">隊伍：{{ e.team.name }}</span>
             <span
               v-if="e.league.invite_code"
