@@ -113,16 +113,20 @@ async function fetchPool() {
 async function initRoster() {
   if (!lg.league || !lg.team) return
   await roster.load()
-  // Fetch top 200 to resolve salaries for currently rostered players
-  const { data } = await supabase.rpc('get_salary_cap_pool', {
+  const { data, error: e1 } = await supabase.rpc('get_salary_cap_pool', {
     p_league_id: lg.league.id,
     p_search: null,
     p_position: null,
     p_limit: 200,
     p_offset: 0,
   })
+  if (e1) {
+    error.value = errMsg(e1)
+    return
+  }
   const salMap = new Map(((data ?? []) as PoolPlayer[]).map((p) => [p.id, p]))
-  const missing = roster.rows.filter((r) => r.slot in SLOTS.reduce((a, s) => ({ ...a, [s]: true }), {} as Record<string, boolean>) && !salMap.has(r.player.id))
+  const slotSet = new Set<string>(SLOTS)
+  const missing = roster.rows.filter((r) => slotSet.has(r.slot) && !salMap.has(r.player.id))
   if (missing.length) {
     const extra = await Promise.all(
       missing.map((r) =>
@@ -130,12 +134,16 @@ async function initRoster() {
           p_league_id: lg.league!.id,
           p_search: r.player.full_name,
           p_position: null,
-          p_limit: 10,
+          p_limit: 50,
           p_offset: 0,
         }),
       ),
     )
     for (const res of extra) {
+      if (res.error) {
+        error.value = errMsg(res.error)
+        return
+      }
       for (const p of (res.data ?? []) as PoolPlayer[]) salMap.set(p.id, p)
     }
   }
@@ -143,7 +151,11 @@ async function initRoster() {
   for (const r of roster.rows) {
     if (r.slot in next) {
       const found = salMap.get(r.player.id)
-      next[r.slot] = found ?? { ...r.player, gp: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0, tov: 0, salary: 5 }
+      if (!found) {
+        error.value = `無法取得 ${r.player.full_name} 的即時薪資，請重新整理後再試。`
+        return
+      }
+      next[r.slot] = found
     }
   }
   lineup.value = next
