@@ -2,10 +2,12 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import PlayerCell from '@/components/PlayerCell.vue'
+import { nowMs } from '@/lib/clock'
+import { addDays, nyToday } from '@/lib/dates'
 import { errMsg } from '@/lib/errors'
 import { slotEligible } from '@/lib/roster'
 import { supabase } from '@/lib/supabase'
-import type { Player } from '@/lib/types'
+import type { Game, Player } from '@/lib/types'
 import { useLeagueStore } from '@/stores/league'
 import { useRosterStore } from '@/stores/roster'
 
@@ -26,11 +28,11 @@ interface PoolPlayer extends Player {
 const SLOTS = ['PG', 'SG', 'SF', 'PF', 'C', 'UTIL'] as const
 const POSITIONS = ['', 'PG', 'SG', 'SF', 'PF', 'C'] as const
 const TIERS = [
-  { key: '', label: '全階級' },
-  { key: 'S', label: 'S ($28+)' },
-  { key: 'A', label: 'A ($21–27)' },
-  { key: 'B', label: 'B ($13–20)' },
-  { key: 'C', label: 'C ($5–12)' },
+  { key: '', label: '全階級', short: '全' },
+  { key: 'S', label: 'S ($28+)', short: 'S' },
+  { key: 'A', label: 'A ($21–27)', short: 'A' },
+  { key: 'B', label: 'B ($13–20)', short: 'B' },
+  { key: 'C', label: 'C ($5–12)', short: 'C' },
 ] as const
 const PAGE_SIZE = 20
 
@@ -40,6 +42,8 @@ const roster = useRosterStore()
 const search = ref('')
 const position = ref('')
 const tier = ref('')
+const schedFilter = ref<'all' | 'today' | 'tomorrow'>('all')
+const scheduleTeams = ref<{ today: Set<string>; tomorrow: Set<string> } | null>(null)
 const page = ref(0)
 const pool = ref<PoolPlayer[]>([])
 const hasMore = ref(false)
@@ -86,23 +90,60 @@ const swapsUsed = ref(0)
 const swapLimit = computed(() => lg.league?.weekly_transaction_limit ?? 3)
 const swapsRemaining = computed(() => Math.max(0, swapLimit.value - swapsUsed.value))
 
+async function ensureScheduleTeams() {
+  if (scheduleTeams.value) return scheduleTeams.value
+  const t = nyToday(new Date(nowMs.value))
+  const tmr = addDays(t, 1)
+  const { data, error: e } = await supabase
+    .from('nba_games')
+    .select('game_date, home_team, away_team, start_time_utc, status')
+    .in('game_date', [t, tmr])
+  if (e) throw e
+  const todaySet = new Set<string>()
+  const tomorrowSet = new Set<string>()
+  const now = nowMs.value
+  for (const g of (data ?? []) as Pick<Game, 'game_date' | 'home_team' | 'away_team' | 'start_time_utc' | 'status'>[]) {
+    if (g.game_date === t) {
+      if (g.status === 'scheduled' && Date.parse(g.start_time_utc) > now) {
+        todaySet.add(g.home_team)
+        todaySet.add(g.away_team)
+      }
+    } else if (g.game_date === tmr) {
+      tomorrowSet.add(g.home_team)
+      tomorrowSet.add(g.away_team)
+    }
+  }
+  scheduleTeams.value = { today: todaySet, tomorrow: tomorrowSet }
+  return scheduleTeams.value
+}
+
 async function fetchPool() {
   if (!lg.league) return
   loading.value = true
   error.value = ''
   try {
+    const filteringSched = schedFilter.value !== 'all'
+    const sched = filteringSched ? await ensureScheduleTeams() : null
     const { data, error: e } = await supabase.rpc('get_salary_cap_pool', {
       p_league_id: lg.league.id,
       p_search: search.value || null,
       p_position: position.value || null,
-      p_limit: PAGE_SIZE + 1,
-      p_offset: page.value * PAGE_SIZE,
+      p_limit: filteringSched ? 200 : PAGE_SIZE + 1,
+      p_offset: filteringSched ? 0 : page.value * PAGE_SIZE,
       p_tier: tier.value || null,
     })
     if (e) throw e
-    const list = (data ?? []) as PoolPlayer[]
-    hasMore.value = list.length > PAGE_SIZE
-    pool.value = list.slice(0, PAGE_SIZE)
+    let list = (data ?? []) as PoolPlayer[]
+    if (filteringSched && sched) {
+      const set = schedFilter.value === 'today' ? sched.today : sched.tomorrow
+      list = list.filter((p) => p.nba_team && set.has(p.nba_team))
+      const start = page.value * PAGE_SIZE
+      hasMore.value = list.length > start + PAGE_SIZE
+      pool.value = list.slice(start, start + PAGE_SIZE)
+    } else {
+      hasMore.value = list.length > PAGE_SIZE
+      pool.value = list.slice(0, PAGE_SIZE)
+    }
   } catch (e) {
     error.value = errMsg(e)
   } finally {
@@ -194,6 +235,12 @@ function setPosition(pos: string) {
 
 function setTier(t: string) {
   tier.value = t
+  page.value = 0
+  fetchPool()
+}
+
+function setSchedFilter(f: 'all' | 'today' | 'tomorrow') {
+  schedFilter.value = f
   page.value = 0
   fetchPool()
 }
@@ -374,37 +421,60 @@ async function saveLineup() {
       </div>
     </section>
 
-    <!-- 搜尋與位置篩選 -->
-    <div class="flex flex-wrap items-center gap-2">
-      <input
-        v-model="search"
-        type="search"
-        placeholder="搜尋球員姓名..."
-        class="w-full rounded border border-gray-300 bg-white px-3 py-1.5 text-sm sm:w-56"
-      />
-      <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
-        <button
-          v-for="pos in POSITIONS"
-          :key="pos || 'ALL'"
-          type="button"
-          class="px-2.5 py-1.5 font-medium"
-          :class="position === pos ? 'bg-nav text-white' : 'hover:bg-gray-100'"
-          @click="setPosition(pos)"
-        >
-          {{ pos || '全部' }}
-        </button>
+    <!-- 搜尋與篩選（最多兩排） -->
+    <div class="space-y-1.5">
+      <div class="flex items-center gap-1.5">
+        <input
+          v-model="search"
+          type="search"
+          placeholder="搜尋球員姓名..."
+          class="min-w-0 flex-1 rounded border border-gray-300 bg-white px-2.5 py-1 text-xs sm:max-w-56 sm:py-1.5 sm:text-sm"
+        />
+        <div class="flex shrink-0 overflow-hidden rounded border border-gray-300 bg-white text-[11px] sm:text-xs">
+          <button
+            v-for="s in [
+              { key: 'all', label: '全賽程', full: '全部賽程' },
+              { key: 'today', label: '未賽', full: '今日未開賽' },
+              { key: 'tomorrow', label: '明日', full: '明日出賽' },
+            ] as const"
+            :key="s.key"
+            type="button"
+            class="px-2 py-1 font-medium sm:px-2.5 sm:py-1.5"
+            :class="schedFilter === s.key ? 'bg-amber-500 text-white' : 'hover:bg-gray-100'"
+            @click="setSchedFilter(s.key)"
+          >
+            <span class="sm:hidden">{{ s.label }}</span>
+            <span class="hidden sm:inline">{{ s.full }}</span>
+          </button>
+        </div>
       </div>
-      <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs">
-        <button
-          v-for="t in TIERS"
-          :key="t.key || 'ALL_TIER'"
-          type="button"
-          class="px-2 py-1.5 font-medium"
-          :class="tier === t.key ? 'bg-brand text-white' : 'hover:bg-gray-100'"
-          @click="setTier(t.key)"
-        >
-          {{ t.label }}
-        </button>
+
+      <div class="flex w-full items-center gap-1.5 sm:w-auto">
+        <div class="flex flex-[6] overflow-hidden rounded border border-gray-300 bg-white text-[11px] sm:flex-initial sm:text-xs">
+          <button
+            v-for="pos in POSITIONS"
+            :key="pos || 'ALL'"
+            type="button"
+            class="flex-1 py-1 text-center font-medium sm:flex-initial sm:px-2.5 sm:py-1.5"
+            :class="position === pos ? 'bg-nav text-white' : 'hover:bg-gray-100'"
+            @click="setPosition(pos)"
+          >
+            {{ pos || '全部' }}
+          </button>
+        </div>
+        <div class="flex flex-[5] overflow-hidden rounded border border-gray-300 bg-white text-[11px] sm:flex-initial sm:text-xs">
+          <button
+            v-for="t in TIERS"
+            :key="t.key || 'ALL_TIER'"
+            type="button"
+            class="flex-1 py-1 text-center font-medium sm:flex-initial sm:px-2.5 sm:py-1.5"
+            :class="tier === t.key ? 'bg-brand text-white' : 'hover:bg-gray-100'"
+            @click="setTier(t.key)"
+          >
+            <span class="sm:hidden">{{ t.short }}</span>
+            <span class="hidden sm:inline">{{ t.label }}</span>
+          </button>
+        </div>
       </div>
     </div>
 
