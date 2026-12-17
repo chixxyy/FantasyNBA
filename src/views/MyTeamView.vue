@@ -36,6 +36,21 @@ onUnmounted(() => {
 
 const viewGroup = ref<'all' | 'starters' | 'bench'>('all')
 const showDropModal = ref(false)
+const dateLimitMsg = ref<string | null>(null)
+function onDateLimit(kind: 'min' | 'max') {
+  dateLimitMsg.value =
+    kind === 'max'
+      ? `最多僅能查看與預排未來 7 天（至 ${store.maxDate}）的先發陣容。`
+      : `已達本聯盟開季起始日（${league.league?.season_start}），無法再往前查詢。`
+}
+watch(
+  () => store.date,
+  (d) => {
+    if (d < store.maxDate && (!league.league?.season_start || d > league.league.season_start)) {
+      dateLimitMsg.value = null
+    }
+  },
+)
 watch(
   () => store.selectedId,
   (id) => {
@@ -164,6 +179,7 @@ async function handleDrop(playerId: string, playerName: string) {
         :max="store.maxDate"
         :min="league.league?.season_start"
         @update:model-value="store.setDate"
+        @limit="onDateLimit"
       />
       <div v-if="!store.readOnly && store.rows.length" class="flex flex-wrap gap-1.5">
         <button
@@ -186,6 +202,19 @@ async function handleDrop(playerId: string, playerName: string) {
     </div>
 
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
+    <div
+      v-if="dateLimitMsg"
+      class="flex items-center justify-between gap-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+    >
+      <span>⚠️ {{ dateLimitMsg }}</span>
+      <button type="button" class="text-amber-800 hover:text-amber-950" @click="dateLimitMsg = null">✕</button>
+    </div>
+    <p
+      v-if="!store.loading && store.rows.length && !store.games.length"
+      class="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900"
+    >
+      📅 本日（{{ store.date }}）NBA 無賽事安排（休兵日），所有球員皆無比賽。
+    </p>
     <div
       v-if="store.notice"
       class="flex items-center justify-between gap-2 rounded bg-green-50 px-3 py-2 text-xs text-green-800"
