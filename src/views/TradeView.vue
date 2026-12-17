@@ -223,6 +223,43 @@ async function cancel(tradeId: string) {
   }
 }
 
+const editingNoteId = ref<string | null>(null)
+const editingNoteText = ref('')
+
+const canEditNote = (tr: TradeRow) =>
+  tr.status === 'pending' && tr.proposer_team_id === lg.team?.id && !lg.league?.is_archived
+
+function startEditNote(tr: TradeRow) {
+  editingNoteId.value = tr.id
+  editingNoteText.value = tr.note ?? ''
+}
+
+function cancelEditNote() {
+  editingNoteId.value = null
+  editingNoteText.value = ''
+}
+
+async function saveNote(tradeId: string) {
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const { error: e } = await supabase.rpc('update_trade_note', {
+      p_trade_id: tradeId,
+      p_note: editingNoteText.value || null,
+    })
+    if (e) throw e
+    editingNoteId.value = null
+    editingNoteText.value = ''
+    setNotice('交易備註已更新。')
+    await loadAll()
+  } catch (e) {
+    error.value = errMsg(e)
+  } finally {
+    busy.value = false
+  }
+}
+
 const playerNames = (ids: string[]) =>
   ids
     .map((id) => {
@@ -425,7 +462,43 @@ const statusLabel: Record<TradeRow['status'], { text: string; cls: string }> = {
             </div>
           </div>
 
-          <p v-if="tr.note" class="text-gray-600">備註：{{ tr.note }}</p>
+          <div v-if="editingNoteId === tr.id" class="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <input
+              v-model="editingNoteText"
+              type="text"
+              maxlength="120"
+              placeholder="輸入備註（留空可清除）"
+              class="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1 text-xs focus:border-brand focus:outline-none"
+              :disabled="busy"
+              @keyup.enter="saveNote(tr.id)"
+              @keyup.esc="cancelEditNote"
+            />
+            <button type="button" class="btn-primary !py-1 !text-xs" :disabled="busy" @click="saveNote(tr.id)">
+              儲存
+            </button>
+            <button type="button" class="btn-ghost !py-1 !text-xs" :disabled="busy" @click="cancelEditNote">
+              取消
+            </button>
+          </div>
+          <div v-else-if="tr.note || canEditNote(tr)" class="flex items-center gap-1.5 text-gray-600">
+            <span v-if="tr.note">備註：{{ tr.note }}</span>
+            <span v-else class="text-gray-400">備註：無</span>
+            <button
+              v-if="canEditNote(tr)"
+              type="button"
+              class="inline-flex items-center rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              title="編輯備註"
+              aria-label="編輯備註"
+              :disabled="busy"
+              @click="startEditNote(tr)"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5">
+                <path
+                  d="M2.695 14.763l-1.262 3.154a.5.5 0 00.65.65l3.155-1.262a4 4 0 001.343-.885L17.5 5.5a2.121 2.121 0 00-3-3L3.58 13.42a4 4 0 00-.885 1.343z"
+                />
+              </svg>
+            </button>
+          </div>
 
           <div v-if="tr.status === 'pending' && !lg.league?.is_archived" class="flex gap-2 pt-1">
             <template v-if="tr.receiver_team_id === lg.team?.id">
