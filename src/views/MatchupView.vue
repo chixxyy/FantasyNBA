@@ -3,11 +3,21 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import PlayerCell from '@/components/PlayerCell.vue'
 import { fmtDay, nyToday } from '@/lib/dates'
 import { CATS, fmtStat, lineToCats, type StatLine } from '@/lib/stats'
+import { supabase } from '@/lib/supabase'
 import { useLeagueStore } from '@/stores/league'
 import { useMatchupStore } from '@/stores/matchup'
 
 const lg = useLeagueStore()
 const store = useMatchupStore()
+const capStatus = ref<{ total_salary: number; salary_cap: number; over_cap: boolean; over_tier: boolean } | null>(null)
+async function checkCapStatus() {
+  if (lg.league?.game_mode !== 'salary_cap' || !lg.team) {
+    capStatus.value = null
+    return
+  }
+  const { data } = await supabase.rpc('get_my_salary_cap_status', { p_team_id: lg.team.id })
+  capStatus.value = (data as typeof capStatus.value) ?? null
+}
 
 let pollTimer: ReturnType<typeof setInterval> | undefined
 function onVis() {
@@ -19,6 +29,7 @@ function onVis() {
 
 onMounted(() => {
   store.load()
+  checkCapStatus()
   pollTimer = setInterval(() => {
     if (!document.hidden) store.load(store.selectedId ?? undefined, true)
   }, 300_000) // every 5 min while visible
@@ -116,6 +127,13 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
 
 <template>
   <div class="space-y-3">
+    <p
+      v-if="capStatus && (capStatus.over_cap || capStatus.over_tier)"
+      class="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+    >
+      ⚠️ 你的薪資帽陣容目前超標（{{ capStatus.over_cap ? `總薪資 $${capStatus.total_salary} / $${capStatus.salary_cap}` : 'S/A 級超限' }}），請前往
+      <RouterLink to="/salary-cap" class="font-bold underline">薪資帽組隊</RouterLink> 調整降薪！
+    </p>
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
     <p v-if="!store.loading && !v && !store.error" class="text-sm text-gray-500">本週沒有對戰賽程。</p>
 

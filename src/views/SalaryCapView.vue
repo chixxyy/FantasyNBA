@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import ConfirmModal from '@/components/ConfirmModal.vue'
 import PlayerCell from '@/components/PlayerCell.vue'
 import { errMsg } from '@/lib/errors'
 import { slotEligible } from '@/lib/roster'
@@ -189,6 +190,8 @@ function addPlayer(p: PoolPlayer) {
   lineup.value = { ...lineup.value, [targetSlot]: p }
 }
 
+const pendingRemove = ref<{ slot: string; player: PoolPlayer } | null>(null)
+
 function removeSlot(slot: string) {
   if (lg.league?.is_archived) return
   const cur = lineup.value[slot]
@@ -197,7 +200,13 @@ function removeSlot(slot: string) {
     error.value = `${cur.full_name} 今日比賽已開打，無法異動。`
     return
   }
-  lineup.value = { ...lineup.value, [slot]: null }
+  pendingRemove.value = { slot, player: cur }
+}
+
+function confirmRemove() {
+  if (!pendingRemove.value) return
+  lineup.value = { ...lineup.value, [pendingRemove.value.slot]: null }
+  pendingRemove.value = null
 }
 
 async function saveLineup() {
@@ -263,6 +272,12 @@ async function saveLineup() {
 
     <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>
     <p v-if="notice" class="rounded bg-green-50 px-3 py-2 text-xs text-green-800">{{ notice }}</p>
+    <p
+      v-if="remaining < 0 || tierError"
+      class="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+    >
+      ⚠️ 目前陣容已超標（{{ remaining < 0 ? `預算超支 $${-remaining}` : 'S/A 級人數超限' }}），請移除或替換高薪球員並儲存！（超標調整降薪不會扣換人次數）
+    </p>
 
     <!-- 目前 6 格先發 -->
     <section class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -390,5 +405,15 @@ async function saveLineup() {
       <span>第 {{ page + 1 }} 頁</span>
       <button type="button" class="btn-ghost" :disabled="!hasMore" @click="page++; fetchPool()">下一頁</button>
     </div>
+
+    <ConfirmModal
+      v-if="pendingRemove"
+      danger
+      title="確定要解約移除球員？"
+      :message="`球員：${pendingRemove.player.full_name}（${pendingRemove.slot} 格位）\n目前階級：${tierOf(pendingRemove.player.salary).key} 級 ｜ 薪資：$${pendingRemove.player.salary}\n\n移除後將釋出 $${pendingRemove.player.salary} 預算，按下「儲存陣容」後正式生效。`"
+      confirm-label="確認移除"
+      @confirm="confirmRemove"
+      @cancel="pendingRemove = null"
+    />
   </div>
 </template>

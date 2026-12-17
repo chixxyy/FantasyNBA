@@ -7,11 +7,21 @@ import PlayerCell from '@/components/PlayerCell.vue'
 import { fmtTime } from '@/lib/dates'
 import { findGame, isStarterSlot, opponentLabel, slotKey, type SlotDef } from '@/lib/roster'
 import { CATS, fmtStat } from '@/lib/stats'
+import { supabase } from '@/lib/supabase'
 import { useLeagueStore } from '@/stores/league'
 import { useRosterStore, type StatMode } from '@/stores/roster'
 
 const store = useRosterStore()
 const league = useLeagueStore()
+const capStatus = ref<{ total_salary: number; salary_cap: number; over_cap: boolean; over_tier: boolean } | null>(null)
+async function checkCapStatus() {
+  if (league.league?.game_mode !== 'salary_cap' || !league.team) {
+    capStatus.value = null
+    return
+  }
+  const { data } = await supabase.rpc('get_my_salary_cap_status', { p_team_id: league.team.id })
+  capStatus.value = (data as typeof capStatus.value) ?? null
+}
 
 let pollTimer: ReturnType<typeof setInterval> | undefined
 function silentRefreshToday() {
@@ -25,6 +35,7 @@ function onVis() {
 
 onMounted(() => {
   store.load()
+  checkCapStatus()
   pollTimer = setInterval(silentRefreshToday, 300_000)
   document.addEventListener('visibilitychange', onVis)
 })
@@ -191,7 +202,7 @@ async function handleDrop(playerId: string, playerName: string) {
       />
       <div v-if="!store.readOnly && league.league?.game_mode === 'salary_cap'" class="flex shrink-0 items-center">
         <RouterLink to="/salary-cap" class="btn-primary !px-2.5 !py-1 !text-xs sm:!px-3 sm:!py-1.5">
-          💰 調整陣容
+          調整陣容
         </RouterLink>
       </div>
       <div v-else-if="!store.readOnly && store.rows.length" class="flex shrink-0 items-center gap-1 sm:gap-1.5">
@@ -235,6 +246,13 @@ async function handleDrop(playerId: string, playerName: string) {
       <span>{{ store.notice }}</span>
       <button type="button" class="text-green-700 hover:text-green-900" @click="store.setNotice(null)">✕</button>
     </div>
+    <p
+      v-if="capStatus && (capStatus.over_cap || capStatus.over_tier)"
+      class="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+    >
+      ⚠️ 球隊薪資已超標（{{ capStatus.over_cap ? `總薪資 $${capStatus.total_salary} / $${capStatus.salary_cap}` : 'S/A 級超限' }}），請前往
+      <RouterLink to="/salary-cap" class="font-bold underline">薪資帽組隊</RouterLink> 移除或替換高薪球員！
+    </p>
     <p
       v-if="!store.readOnly && injuredStarters.length"
       class="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"

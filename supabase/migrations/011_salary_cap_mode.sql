@@ -236,6 +236,7 @@ declare
   v_a_cnt    int := 0;
   v_removed  uuid[];
   v_used     int := 0;
+  v_was_over boolean := false;
   v_d        date;
   v_rec      record;
   v_old_lock record;
@@ -318,14 +319,41 @@ begin
     );
 
   if coalesce(array_length(v_removed, 1), 0) > 0 then
-    select count(*) into v_used
-    from public.transactions
-    where team_id = p_team_id
-      and type = 'drop'
-      and game_date between v_league.season_start and v_league.season_end;
+    -- Check if existing roster was already over cap or tier limits (allow free downgrade/drop so user isn't soft-locked)
+    with l14 as (select * from public.player_period_stats(14)),
+         ssn as (select * from public.player_period_stats(null)),
+         cur_sal as (
+           select public.player_salary(
+             case when coalesce(l.gp, 0) >= 3 then l.pts else coalesce(s.pts, l.pts, 0) end,
+             case when coalesce(l.gp, 0) >= 3 then l.reb else coalesce(s.reb, l.reb, 0) end,
+             case when coalesce(l.gp, 0) >= 3 then l.ast else coalesce(s.ast, l.ast, 0) end,
+             case when coalesce(l.gp, 0) >= 3 then l.stl else coalesce(s.stl, l.stl, 0) end,
+             case when coalesce(l.gp, 0) >= 3 then l.blk else coalesce(s.blk, l.blk, 0) end,
+             case when coalesce(l.gp, 0) >= 3 then l.tpm else coalesce(s.tpm, l.tpm, 0) end,
+             case when coalesce(l.gp, 0) >= 3 then l.tov else coalesce(s.tov, l.tov, 0) end
+           ) as sal
+           from public.team_players tp
+           left join l14 l on l.player_id = tp.player_id
+           left join ssn s on s.player_id = tp.player_id
+           where tp.team_id = p_team_id
+         )
+    select (
+      coalesce(sum(sal), 0) > v_league.salary_cap
+      or count(*) filter (where sal >= 28) > 1
+      or count(*) filter (where sal between 21 and 27) > 2
+    ) into v_was_over
+    from cur_sal;
 
-    if v_used + array_length(v_removed, 1) > coalesce(v_league.weekly_transaction_limit, 3) then
-      raise exception 'WEEKLY_LIMIT_REACHED' using errcode = 'P0001';
+    if not coalesce(v_was_over, false) then
+      select count(*) into v_used
+      from public.transactions
+      where team_id = p_team_id
+        and type = 'drop'
+        and game_date between v_league.season_start and v_league.season_end;
+
+      if v_used + array_length(v_removed, 1) > coalesce(v_league.weekly_transaction_limit, 3) then
+        raise exception 'WEEKLY_LIMIT_REACHED' using errcode = 'P0001';
+      end if;
     end if;
   end if;
 
@@ -395,5 +423,59 @@ end $$;
 
 revoke all on function public.save_salary_cap_roster(uuid, jsonb) from public, anon;
 grant execute on function public.save_salary_cap_roster(uuid, jsonb) to authenticated;
+
+-- Quick status check for salary cap compliance (used by MyTeamView / MatchupView alerts)
+create or replace function public.get_my_salary_cap_status(p_team_id uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_team   public.teams%rowtype;
+  v_league public.leagues%rowtype;
+  v_total  int := 0;
+  v_s      int := 0;
+  v_a      int := 0;
+begin
+  select * into v_team from public.teams where id = p_team_id;
+  if not found then return null; end if;
+  if not public.is_league_member(v_team.league_id) then raise exception 'FORBIDDEN'; end if;
+  select * into v_league from public.leagues where id = v_team.league_id;
+  if v_league.game_mode <> 'salary_cap' then return null; end if;
+
+  with l14 as (select * from public.player_period_stats(14)),
+       ssn as (select * from public.player_period_stats(null)),
+       cur_sal as (
+         select public.player_salary(
+           case when coalesce(l.gp, 0) >= 3 then l.pts else coalesce(s.pts, l.pts, 0) end,
+           case when coalesce(l.gp, 0) >= 3 then l.reb else coalesce(s.reb, l.reb, 0) end,
+           case when coalesce(l.gp, 0) >= 3 then l.ast else coalesce(s.ast, l.ast, 0) end,
+           case when coalesce(l.gp, 0) >= 3 then l.stl else coalesce(s.stl, l.stl, 0) end,
+           case when coalesce(l.gp, 0) >= 3 then l.blk else coalesce(s.blk, l.blk, 0) end,
+           case when coalesce(l.gp, 0) >= 3 then l.tpm else coalesce(s.tpm, l.tpm, 0) end,
+           case when coalesce(l.gp, 0) >= 3 then l.tov else coalesce(s.tov, l.tov, 0) end
+         ) as sal
+         from public.team_players tp
+         left join l14 l on l.player_id = tp.player_id
+         left join ssn s on s.player_id = tp.player_id
+         where tp.team_id = p_team_id
+       )
+  select
+    coalesce(sum(sal), 0),
+    count(*) filter (where sal >= 28),
+    count(*) filter (where sal between 21 and 27)
+  into v_total, v_s, v_a
+  from cur_sal;
+
+  return jsonb_build_object(
+    'total_salary', v_total,
+    'salary_cap', v_league.salary_cap,
+    's_count', v_s,
+    'a_count', v_a,
+    'over_cap', v_total > v_league.salary_cap,
+    'over_tier', v_s > 1 or v_a > 2
+  );
+end $$;
+
+revoke all on function public.get_my_salary_cap_status(uuid) from public, anon;
+grant execute on function public.get_my_salary_cap_status(uuid) to authenticated;
 
 notify pgrst, 'reload schema';
