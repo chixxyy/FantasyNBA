@@ -7,6 +7,7 @@ import { errMsg } from '@/lib/errors'
 import {
   buildSlots,
   computeAutoLineup,
+  findGame,
   isLocked,
   isStarterSlot,
   slotEligible,
@@ -50,6 +51,8 @@ export const useRosterStore = defineStore('roster', () => {
   // Client-side caches to minimize Supabase API calls
   const dayCache = new Map<string, { rows: RosterRow[]; games: Game[] }>()
   const statCache = new Map<string, Record<string, CatStatsWithGp | undefined>>()
+  const weekGamesByDate = ref<Record<string, Game[]>>({})
+  let weekGamesKey = ''
 
   const today = computed(() => nyToday(new Date(nowMs.value)))
   const maxDate = computed(() => addDays(today.value, 7))
@@ -81,7 +84,41 @@ export const useRosterStore = defineStore('roster', () => {
   function invalidate() {
     dayCache.clear()
     statCache.clear()
+    weekGamesKey = ''
   }
+
+  async function loadWeekGames(force = false) {
+    const start = today.value
+    if (!force && weekGamesKey === start) return
+    const end = maxDate.value
+    const { data, error: e } = await supabase
+      .from('nba_games')
+      .select('*')
+      .gte('game_date', start)
+      .lte('game_date', end)
+    if (e) throw e
+    const grouped: Record<string, Game[]> = {}
+    for (let i = 0; i <= 7; i++) grouped[addDays(start, i)] = []
+    for (const g of (data ?? []) as Game[]) {
+      ;(grouped[g.game_date] ??= []).push(g)
+    }
+    weekGamesByDate.value = grouped
+    weekGamesKey = start
+  }
+
+  const weekDensity = computed(() => {
+    const team = league.team
+    if (!team || !rows.value.length || weekGamesKey !== today.value) return []
+    const baseRows = dayCache.get(`${team.id}|${today.value}`)?.rows ?? rows.value
+    const healthy = baseRows.filter((r) => r.player.status !== 'OUT' && r.player.status !== 'INJ')
+    const capacity = slotDefs.value.filter((s) => isStarterSlot(s.slot)).length
+    return Array.from({ length: 8 }, (_, i) => {
+      const d = addDays(today.value, i)
+      const dayGames = weekGamesByDate.value[d] ?? []
+      const playing = healthy.filter((r) => !!findGame(r.player, dayGames)).length
+      return { date: d, totalGames: dayGames.length, playing, capacity }
+    })
+  })
 
   async function load(force = false, silent = false) {
     const team = league.team
@@ -122,7 +159,7 @@ export const useRosterStore = defineStore('roster', () => {
         games.value = parsedGames
       }
 
-      await loadStats(my, force)
+      await Promise.all([loadStats(my, force), loadWeekGames(force)])
       if (my === seq) lastUpdated.value = Date.now()
     } catch (e) {
       if (my === seq) error.value = errMsg(e)
@@ -389,7 +426,7 @@ export const useRosterStore = defineStore('roster', () => {
 
   return {
     date, rows, games, stats, statMode, selectedId, loading, saving, lastUpdated, error, notice, setNotice,
-    today, maxDate, readOnly, draftReady, slotDefs, rowByKey, legalTargets,
+    today, maxDate, readOnly, draftReady, slotDefs, rowByKey, legalTargets, weekDensity,
     locked, canSelect, invalidate, load, setDate, setStatMode, onSlotClick, autoArrange, autoArrangeWeek, dropPlayer,
   }
 })

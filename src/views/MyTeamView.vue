@@ -178,6 +178,7 @@ async function handleDrop(playerId: string, playerName: string) {
         :today="store.today"
         :max="store.maxDate"
         :min="league.league?.season_start"
+        :density="store.weekDensity"
         @update:model-value="store.setDate"
         @limit="onDateLimit"
       />
