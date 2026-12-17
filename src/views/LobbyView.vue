@@ -215,11 +215,11 @@ async function confirmDeleteLeague() {
           <h2 class="text-base font-bold">建立新聯盟（找好友 1v1）</h2>
           <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">聯盟名稱</label>
-            <input v-model="leagueName" required placeholder="例如：週末兄弟對決" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
+            <input v-model="leagueName" required placeholder="例如：兄弟對決" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">你的隊伍名稱</label>
-            <input v-model="teamNameCreate" required placeholder="例如：台北暴龍隊" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
+            <input v-model="teamNameCreate" required placeholder="例如：台北暴龍" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
           </div>
           <div class="grid grid-cols-3 gap-2">
             <div>
