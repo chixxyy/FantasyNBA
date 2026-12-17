@@ -43,6 +43,7 @@ const busy = ref(false)
 const error = ref('')
 const deleteTarget = ref<{ id: string; name: string } | null>(null)
 const archiveTarget = ref<{ id: string; name: string } | null>(null)
+const leaveTarget = ref<{ id: string; name: string } | null>(null)
 const lobbyTab = ref<'create' | 'join'>('create')
 
 async function createLeague() {
@@ -129,6 +130,24 @@ async function confirmDeleteLeague() {
     busy.value = false
   }
 }
+
+async function confirmLeaveLeague() {
+  if (!leaveTarget.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const { error: e } = await supabase.rpc('leave_league', { p_league_id: leaveTarget.value.id })
+    if (e) throw e
+    roster.invalidate()
+    await lg.refresh()
+    leaveTarget.value = null
+  } catch (e) {
+    error.value = errMsg(e)
+    leaveTarget.value = null
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
@@ -205,6 +224,14 @@ async function confirmDeleteLeague() {
               @click="deleteTarget = { id: e.league.id, name: e.league.name }"
             >
               刪除
+            </button>
+            <button
+              v-else-if="!e.league.is_archived && e.league.draft_status !== 'active'"
+              class="btn-ghost !border-red-300 !py-1.5 !text-red-600 hover:!bg-red-50"
+              :disabled="busy"
+              @click="leaveTarget = { id: e.league.id, name: e.league.name }"
+            >
+              退出
             </button>
           </div>
         </div>
@@ -369,6 +396,17 @@ async function confirmDeleteLeague() {
       :busy="busy"
       @confirm="confirmDeleteLeague"
       @cancel="deleteTarget = null"
+    />
+
+    <ConfirmModal
+      v-if="leaveTarget"
+      danger
+      title="確定要退出聯盟？"
+      :message="`確定要退出「${leaveTarget.name}」？\n你的隊伍、陣容與本聯盟對戰紀錄都會被移除且無法復原。`"
+      confirm-label="確認退出"
+      :busy="busy"
+      @confirm="confirmLeaveLeague"
+      @cancel="leaveTarget = null"
     />
   </div>
 </template>

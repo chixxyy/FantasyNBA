@@ -65,6 +65,9 @@ begin
   if v_mode not in ('standard', 'sprint', 'salary_cap') then
     raise exception 'INVALID_GAME_MODE' using errcode = 'P0001';
   end if;
+  if v_mode in ('sprint', 'salary_cap') and p_max_teams % 2 = 1 then
+    raise exception 'INVALID_MAX_TEAMS' using errcode = 'P0001';
+  end if;
 
   if v_mode = 'sprint' then
     v_season_end := v_ws + 6;
@@ -477,5 +480,26 @@ end $$;
 
 revoke all on function public.get_my_salary_cap_status(uuid) from public, anon;
 grant execute on function public.get_my_salary_cap_status(uuid) to authenticated;
+
+-- Auto-heal missing schedule if a 2+ team salary_cap league was joined before 011 ran
+create or replace function public.ensure_salary_cap_schedule(p_league_id uuid)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  v_league public.leagues%rowtype;
+  v_cnt    int;
+begin
+  if not public.is_league_member(p_league_id) then raise exception 'FORBIDDEN'; end if;
+  select * into v_league from public.leagues where id = p_league_id;
+  if not found or v_league.game_mode <> 'salary_cap' then return false; end if;
+  if exists (select 1 from public.matchups where league_id = p_league_id) then return false; end if;
+  select count(*) into v_cnt from public.teams where league_id = p_league_id;
+  if v_cnt < 2 then return false; end if;
+  perform public._generate_season_schedule(p_league_id);
+  return true;
+end $$;
+
+revoke all on function public.ensure_salary_cap_schedule(uuid) from public, anon;
+grant execute on function public.ensure_salary_cap_schedule(uuid) to authenticated;
 
 notify pgrst, 'reload schema';

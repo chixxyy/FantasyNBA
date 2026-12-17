@@ -99,7 +99,20 @@ export const useMatchupStore = defineStore('matchup', () => {
         .or(`team_a_id.eq.${team.id},team_b_id.eq.${team.id}`)
         .order('week_start')
       if (e0) throw e0
-      const all = (list ?? []) as (WeekOption & { team_a_id: string; team_b_id: string })[]
+      let all = (list ?? []) as (WeekOption & { team_a_id: string; team_b_id: string })[]
+      if (!all.length && league.league?.game_mode === 'salary_cap') {
+        const { data: created } = await supabase.rpc('ensure_salary_cap_schedule', { p_league_id: team.league_id })
+        if (created) {
+          const { data: retry, error: eRetry } = await supabase
+            .from('matchups')
+            .select('id, week_start, week_end, team_a_id, team_b_id')
+            .eq('league_id', team.league_id)
+            .or(`team_a_id.eq.${team.id},team_b_id.eq.${team.id}`)
+            .order('week_start')
+          if (eRetry) throw eRetry
+          all = (retry ?? []) as (WeekOption & { team_a_id: string; team_b_id: string })[]
+        }
+      }
       weeks.value = all.map(({ id, week_start, week_end }) => ({ id, week_start, week_end }))
       if (!all.length) {
         scores.value = null

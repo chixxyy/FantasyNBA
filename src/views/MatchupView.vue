@@ -135,7 +135,13 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
       <RouterLink to="/salary-cap" class="font-bold underline">薪資帽組隊</RouterLink> 調整降薪！
     </p>
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
-    <p v-if="!store.loading && !v && !store.error" class="text-sm text-gray-500">本週沒有對戰賽程。</p>
+    <p v-if="!store.loading && !v && !store.error" class="text-sm text-gray-500">
+      {{
+        lg.league?.game_mode === 'salary_cap'
+          ? '目前尚無對戰賽程（需至少 2 支隊伍加入聯盟後才會自動配對開打）。'
+          : '本週沒有對戰賽程。'
+      }}
+    </p>
 
     <template v-if="v">
       <!-- 週次切換 + 計分頭 -->
@@ -168,7 +174,7 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
                 ‹
               </button>
               <span class="border-x border-gray-300 px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
-                第 {{ currentWeekIndex + 1 }} 週
+                第 {{ currentWeekIndex + 1 }} {{ store.weeks.length > 1 && store.weeks[0]?.week_start === store.weeks[1]?.week_start ? '場' : '週' }}
               </span>
               <button
                 type="button"
@@ -307,6 +313,9 @@ const pct = (l: StatLine, k: 'fg_pct' | 'ft_pct') => fmtStat(k, lineToCats(l)[k]
                   <td class="stat">{{ r.line.tov }}</td>
                 </template>
                 <td v-else colspan="9" class="text-center text-gray-400">-</td>
+              </tr>
+              <tr v-if="!currentDay.rows.length">
+                <td colspan="11" class="py-4 text-center text-xs text-gray-400">此隊伍本日尚未設定先發陣容。</td>
               </tr>
               <tr class="bg-gray-50 font-semibold">
                 <td colspan="2" class="sticky left-0 z-10 bg-gray-50 text-xs">當日小計 ({{ fmtDay(currentDay.date) }})</td>

@@ -29,6 +29,10 @@ const MESSAGES: [string, string][] = [
   ['SALARY_TIER_S_LIMIT', 'S 級頂薪球員（$28 以上）最多只能選 1 位。'],
   ['SALARY_TIER_A_LIMIT', 'A 級球星（$21–$27）最多只能選 2 位。'],
   ['NOT_SALARY_CAP_LEAGUE', '此聯盟不是薪資帽模式。'],
+  ['INVALID_MAX_TEAMS', '一週短賽制僅支援 2 人或 4 人開局。'],
+  ['COMMISSIONER_CANNOT_LEAVE', '盟主無法退出聯盟，請改用「刪除」解散聯盟。'],
+  ['DRAFT_IN_PROGRESS', '選秀進行中無法退出聯盟。'],
+  ['NOT_IN_LEAGUE', '你已不在這個聯盟中。'],
   ['INELIGIBLE_SLOT', '該球員不具備此格位資格。'],
 ]
 
