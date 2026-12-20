@@ -21,6 +21,7 @@ interface PoolPlayer extends Player {
   tpm: number
   tov: number
   salary: number
+  market_salary?: number
   owner_team_id?: string | null
   owner_team_name?: string | null
 }
@@ -62,7 +63,15 @@ const lineup = ref<Record<string, PoolPlayer | null>>({
   UTIL: null,
 })
 
-const cap = computed(() => lg.league?.salary_cap ?? 100)
+const capBonus = ref(0)
+const initialPlayers = ref<Record<string, { purchase: number; market: number }>>({})
+const pendingDelta = computed(() =>
+  Object.entries(initialPlayers.value).reduce((sum, [pid, info]) => {
+    if (selectedIds.value.has(pid)) return sum
+    return sum + (info.market - info.purchase)
+  }, 0),
+)
+const cap = computed(() => (lg.league?.salary_cap ?? 100) + capBonus.value + pendingDelta.value)
 const totalSalary = computed(() =>
   Object.values(lineup.value).reduce((sum, p) => sum + (p?.salary ?? 0), 0),
 )
@@ -79,13 +88,14 @@ function tierOf(salary: number) {
   return { key: 'C' as const, cls: 'bg-gray-100 text-gray-700' }
 }
 
+const aLimit = computed(() => 2 + Math.max(0, Math.floor((cap.value - (lg.league?.salary_cap ?? 100)) / 10)))
 const sCount = computed(
   () => Object.values(lineup.value).filter((p) => p && p.salary >= 28).length,
 )
 const aCount = computed(
   () => Object.values(lineup.value).filter((p) => p && p.salary >= 21 && p.salary <= 27).length,
 )
-const tierError = computed(() => sCount.value > 1 || aCount.value > 2)
+const tierError = computed(() => sCount.value > 1 || aCount.value > aLimit.value)
 const swapsUsed = ref(0)
 const swapLimit = computed(() => lg.league?.weekly_transaction_limit ?? 3)
 const swapsRemaining = computed(() => Math.max(0, swapLimit.value - swapsUsed.value))
@@ -154,18 +164,28 @@ async function fetchPool() {
 async function initRoster() {
   if (!lg.league || !lg.team) return
   await roster.load()
-  const { data, error: e1 } = await supabase.rpc('get_salary_cap_pool', {
-    p_league_id: lg.league.id,
-    p_search: null,
-    p_position: null,
-    p_limit: 200,
-    p_offset: 0,
-  })
-  if (e1) {
-    error.value = errMsg(e1)
+  const [poolRes, statusRes] = await Promise.all([
+    supabase.rpc('get_salary_cap_pool', {
+      p_league_id: lg.league.id,
+      p_search: null,
+      p_position: null,
+      p_limit: 200,
+      p_offset: 0,
+    }),
+    supabase.rpc('get_my_salary_cap_status', { p_team_id: lg.team.id }),
+  ])
+  if (poolRes.error) {
+    error.value = errMsg(poolRes.error)
     return
   }
-  const salMap = new Map(((data ?? []) as PoolPlayer[]).map((p) => [p.id, p]))
+  const statusData = statusRes.data as {
+    cap_bonus?: number
+    players?: Record<string, { purchase_salary: number; market_salary: number }>
+  } | null
+  capBonus.value = statusData?.cap_bonus ?? 0
+  const lockedMap = statusData?.players ?? {}
+
+  const salMap = new Map(((poolRes.data ?? []) as PoolPlayer[]).map((p) => [p.id, p]))
   const slotSet = new Set<string>(SLOTS)
   const missing = roster.rows.filter((r) => slotSet.has(r.slot) && !salMap.has(r.player.id))
   if (missing.length) {
@@ -189,6 +209,7 @@ async function initRoster() {
     }
   }
   const next: Record<string, PoolPlayer | null> = { PG: null, SG: null, SF: null, PF: null, C: null, UTIL: null }
+  const initMap: Record<string, { purchase: number; market: number }> = {}
   for (const r of roster.rows) {
     if (r.slot in next) {
       const found = salMap.get(r.player.id)
@@ -196,9 +217,14 @@ async function initRoster() {
         error.value = `無法取得 ${r.player.full_name} 的即時薪資，請重新整理後再試。`
         return
       }
-      next[r.slot] = found
+      const lp = lockedMap[r.player.id]
+      const purchase = lp?.purchase_salary ?? found.salary
+      const market = lp?.market_salary ?? found.salary
+      initMap[r.player.id] = { purchase, market }
+      next[r.slot] = { ...found, salary: purchase, market_salary: market }
     }
   }
+  initialPlayers.value = initMap
   lineup.value = next
 }
 
@@ -257,35 +283,42 @@ function findTargetSlot(p: PoolPlayer): string | null {
   return null
 }
 
+function effPlayer(p: PoolPlayer): PoolPlayer {
+  const init = initialPlayers.value[p.id]
+  return init ? { ...p, salary: init.purchase, market_salary: init.market } : p
+}
+
 function blockReason(p: PoolPlayer): string | null {
+  const ep = effPlayer(p)
   if (filledCount.value >= 6) return '已滿 6 人'
-  if (p.salary >= 28 && sCount.value >= 1) return 'S級已滿'
-  if (p.salary >= 21 && p.salary <= 27 && aCount.value >= 2) return 'A級已滿'
-  if (p.salary > remaining.value) return '預算不足'
-  if (!findTargetSlot(p)) return '無對應空位'
+  if (ep.salary >= 28 && sCount.value >= 1) return 'S級已滿'
+  if (ep.salary >= 21 && ep.salary <= 27 && aCount.value >= aLimit.value) return 'A級已滿'
+  if (ep.salary > remaining.value) return '預算不足'
+  if (!findTargetSlot(ep)) return '無對應空位'
   return null
 }
 
 function addPlayer(p: PoolPlayer) {
   if (lg.league?.is_archived) return
   if (selectedIds.value.has(p.id)) return
+  const ep = effPlayer(p)
   error.value = ''
   notice.value = ''
-  if (p.salary >= 28 && sCount.value >= 1) {
+  if (ep.salary >= 28 && sCount.value >= 1) {
     error.value = 'S 級頂薪球員（$28 以上）最多只能選 1 位，避免壟斷！'
     return
   }
-  if (p.salary >= 21 && p.salary <= 27 && aCount.value >= 2) {
-    error.value = 'A 級球星（$21–$27）最多只能選 2 位。'
+  if (ep.salary >= 21 && ep.salary <= 27 && aCount.value >= aLimit.value) {
+    error.value = `A 級球星（$21–$27）目前最多只能選 ${aLimit.value} 位（總預算每 +$10 多解鎖 1 名）。`
     return
   }
-  if (p.salary > remaining.value) {
-    error.value = `剩餘預算不足（需 $${p.salary}，目前剩 $${remaining.value}）。`
+  if (ep.salary > remaining.value) {
+    error.value = `剩餘預算不足（需 $${ep.salary}，目前剩 $${remaining.value}）。`
     return
   }
-  const direct = SLOTS.find((s) => !lineup.value[s] && slotEligible(p, s))
+  const direct = SLOTS.find((s) => !lineup.value[s] && slotEligible(ep, s))
   if (direct) {
-    lineup.value = { ...lineup.value, [direct]: p }
+    lineup.value = { ...lineup.value, [direct]: ep }
     return
   }
   const utilPlayer = lineup.value.UTIL
@@ -293,7 +326,7 @@ function addPlayer(p: PoolPlayer) {
     ? SLOTS.find((s) => s !== 'UTIL' && !lineup.value[s] && slotEligible(utilPlayer, s))
     : undefined
   if (utilPlayer && moveTo) {
-    lineup.value = { ...lineup.value, [moveTo]: utilPlayer, UTIL: p }
+    lineup.value = { ...lineup.value, [moveTo]: utilPlayer, UTIL: ep }
     return
   }
   error.value = '沒有符合該球員位置的空餘先發格位，請先移除一位球員。'
@@ -334,8 +367,8 @@ async function saveLineup() {
     })
     if (e) throw e
     roster.invalidate()
-    await Promise.all([roster.load(true), loadSwapsUsed(), fetchPool()])
-    notice.value = `陣容已儲存（共 ${filledCount.value}/6 人，花費 $${totalSalary.value}）。`
+    await Promise.all([initRoster(), loadSwapsUsed(), fetchPool()])
+    notice.value = `陣容已儲存（共 ${filledCount.value}/6 人，花費 $${totalSalary.value} / $${cap.value}）。`
   } catch (e) {
     error.value = errMsg(e)
   } finally {
@@ -350,14 +383,14 @@ async function saveLineup() {
       <div>
         <h1 class="text-lg font-bold">薪資組隊</h1>
         <p class="text-xs text-gray-500">
-          免選秀、先搶先贏 ${{ cap }} 預算內選滿 6 人，限 <b>S 級($28+) 1 名</b>、<b>A 級($21–$27) 2 名</b>，本週限換 <b>{{ swapLimit }}</b> 人次。
+          免選秀、先搶先贏 ${{ cap }} 預算內選滿 6 人，限 <b>S 級($28+) 1 名</b>、<b>A 級($21–$27) {{ aLimit }} 名</b>（每多賺 $10 解鎖 +1 A 級），本週限換 <b>{{ swapLimit }}</b> 人次。
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <div class="flex items-center gap-1.5 rounded border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold">
           <span :class="sCount > 1 ? 'text-red-600' : 'text-amber-700'">S級 {{ sCount }}/1</span>
           <span class="text-gray-300">|</span>
-          <span :class="aCount > 2 ? 'text-red-600' : 'text-purple-700'">A級 {{ aCount }}/2</span>
+          <span :class="aCount > aLimit ? 'text-red-600' : 'text-purple-700'">A級 {{ aCount }}/{{ aLimit }}</span>
           <span class="text-gray-300">|</span>
           <span :class="swapsRemaining === 0 ? 'text-red-600' : 'text-gray-700'">剩餘換人 {{ swapsRemaining }}/{{ swapLimit }}</span>
         </div>
@@ -401,6 +434,13 @@ async function saveLineup() {
           <span v-if="lineup[slot]" class="flex items-center gap-1 font-bold text-brand tabular-nums">
             <span class="rounded px-1 text-[10px]" :class="tierOf(lineup[slot]!.salary).cls">{{ tierOf(lineup[slot]!.salary).key }}</span>
             ${{ lineup[slot]!.salary }}
+            <span
+              v-if="lineup[slot]!.market_salary !== undefined && lineup[slot]!.market_salary !== lineup[slot]!.salary"
+              class="text-[10px] font-medium"
+              :class="lineup[slot]!.market_salary! > lineup[slot]!.salary ? 'text-emerald-600' : 'text-red-500'"
+            >
+              (現${{ lineup[slot]!.market_salary }})
+            </span>
           </span>
         </div>
         <div v-if="lineup[slot]" class="mt-1.5 flex items-center justify-between gap-1">
@@ -548,7 +588,7 @@ async function saveLineup() {
       v-if="pendingRemove"
       danger
       title="確定要解約移除球員？"
-      :message="`球員：${pendingRemove.player.full_name}（${pendingRemove.slot} 格位）\n目前階級：${tierOf(pendingRemove.player.salary).key} 級 ｜ 薪資：$${pendingRemove.player.salary}\n\n移除後將釋出 $${pendingRemove.player.salary} 預算，按下「儲存陣容」後正式生效。`"
+      :message="`球員：${pendingRemove.player.full_name}（${pendingRemove.slot} 格位）\n買入薪資：$${pendingRemove.player.salary}（${tierOf(pendingRemove.player.salary).key} 級）\n當前市價：$${pendingRemove.player.market_salary ?? pendingRemove.player.salary}（售出可收回此預算）\n\n移除後按下「儲存陣容」即正式生效。`"
       confirm-label="確認移除"
       @confirm="confirmRemove"
       @cancel="pendingRemove = null"

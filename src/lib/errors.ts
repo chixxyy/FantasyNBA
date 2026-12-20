@@ -27,7 +27,7 @@ const MESSAGES: [string, string][] = [
   ['GAME_IN_PROGRESS', '目前仍有 NBA 比賽正在進行中，請等今日比賽結束後再結算封存。'],
   ['SALARY_CAP_EXCEEDED', '總薪資超過預算上限，請調整陣容。'],
   ['SALARY_TIER_S_LIMIT', 'S 級頂薪球員（$28 以上）最多只能選 1 位。'],
-  ['SALARY_TIER_A_LIMIT', 'A 級球星（$21–$27）最多只能選 2 位。'],
+  ['SALARY_TIER_A_LIMIT', '已達目前 A 級球星（$21–$27）名額上限（總預算每 +$10 可多解鎖 1 名）。'],
   ['NOT_SALARY_CAP_LEAGUE', '此聯盟不是薪資帽模式。'],
   ['INVALID_MAX_TEAMS', '一週短賽制僅支援 2 人或 4 人開局。'],
   ['COMMISSIONER_CANNOT_LEAVE', '盟主無法退出聯盟，請改用「刪除」解散聯盟。'],
