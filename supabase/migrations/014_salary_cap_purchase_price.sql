@@ -8,6 +8,98 @@ alter table public.team_players
 alter table public.teams
   add column if not exists cap_bonus int not null default 0;
 
+-- One-time backfill for existing salary_cap teams whose purchase_salary is NULL:
+-- lock their cost <= salary_cap and S<=1 so price appreciation doesn't flag them over-cap.
+do $$
+declare
+  t_rec   record;
+  p_rec   record;
+  v_excess int;
+  v_cut    int;
+begin
+  for t_rec in
+    select tm.id as team_id, l.salary_cap
+    from public.teams tm
+    join public.leagues l on l.id = tm.league_id
+    where l.game_mode = 'salary_cap'
+      and (
+        exists (
+          select 1 from public.team_players tp
+          where tp.team_id = tm.id and tp.purchase_salary is null
+        )
+        or (
+          coalesce(tm.cap_bonus, 0) = 0
+          and (
+            (select coalesce(sum(purchase_salary), 0) from public.team_players where team_id = tm.id) > l.salary_cap
+            or (select count(*) from public.team_players where team_id = tm.id and purchase_salary >= 28) > 1
+            or (select count(*) from public.team_players where team_id = tm.id and purchase_salary between 21 and 27) > 2
+          )
+        )
+      )
+  loop
+    with l14 as (select * from public.player_period_stats(14)),
+         ssn as (select * from public.player_period_stats(null)),
+         ranked as (
+           select
+             tp.player_id,
+             public.player_salary(
+               case when coalesce(l.gp, 0) >= 3 then l.pts else coalesce(s.pts, l.pts, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.reb else coalesce(s.reb, l.reb, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.ast else coalesce(s.ast, l.ast, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.stl else coalesce(s.stl, l.stl, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.blk else coalesce(s.blk, l.blk, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.tpm else coalesce(s.tpm, l.tpm, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.tov else coalesce(s.tov, l.tov, 0) end
+             ) as msal,
+             row_number() over (order by public.player_salary(
+               case when coalesce(l.gp, 0) >= 3 then l.pts else coalesce(s.pts, l.pts, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.reb else coalesce(s.reb, l.reb, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.ast else coalesce(s.ast, l.ast, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.stl else coalesce(s.stl, l.stl, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.blk else coalesce(s.blk, l.blk, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.tpm else coalesce(s.tpm, l.tpm, 0) end,
+               case when coalesce(l.gp, 0) >= 3 then l.tov else coalesce(s.tov, l.tov, 0) end
+             ) desc) as rn
+           from public.team_players tp
+           left join l14 l on l.player_id = tp.player_id
+           left join ssn s on s.player_id = tp.player_id
+           where tp.team_id = t_rec.team_id
+         )
+    update public.team_players tp
+    set purchase_salary = case
+      when r.rn > 1 and r.msal >= 28 then 20
+      when r.rn > 3 and r.msal >= 21 then 20
+      else r.msal
+    end
+    from ranked r
+    where tp.team_id = t_rec.team_id
+      and tp.player_id = r.player_id;
+
+    select coalesce(sum(purchase_salary), 0) - t_rec.salary_cap
+    into v_excess
+    from public.team_players
+    where team_id = t_rec.team_id;
+
+    if v_excess > 0 then
+      for p_rec in
+        select player_id, purchase_salary
+        from public.team_players
+        where team_id = t_rec.team_id
+        order by case when purchase_salary >= 28 then 1 else 0 end, purchase_salary desc
+      loop
+        exit when v_excess <= 0;
+        v_cut := least(v_excess, greatest(0, p_rec.purchase_salary - 5));
+        if v_cut > 0 then
+          update public.team_players
+          set purchase_salary = purchase_salary - v_cut
+          where team_id = t_rec.team_id and player_id = p_rec.player_id;
+          v_excess := v_excess - v_cut;
+        end if;
+      end loop;
+    end if;
+  end loop;
+end $$;
+
 create or replace function public.get_my_salary_cap_status(p_team_id uuid)
 returns jsonb
 language plpgsql stable security definer set search_path = public as $$

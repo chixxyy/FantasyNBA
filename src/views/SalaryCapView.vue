@@ -436,10 +436,10 @@ async function saveLineup() {
             ${{ lineup[slot]!.salary }}
             <span
               v-if="lineup[slot]!.market_salary !== undefined && lineup[slot]!.market_salary !== lineup[slot]!.salary"
-              class="text-[10px] font-medium"
+              class="inline-flex items-center gap-0.5 text-[10px] font-medium"
               :class="lineup[slot]!.market_salary! > lineup[slot]!.salary ? 'text-emerald-600' : 'text-red-500'"
             >
-              (現${{ lineup[slot]!.market_salary }})
+              (現<span class="rounded px-0.5 text-[9px] font-bold" :class="tierOf(lineup[slot]!.market_salary!).cls">{{ tierOf(lineup[slot]!.market_salary!).key }}</span>${{ lineup[slot]!.market_salary }})
             </span>
           </span>
         </div>
