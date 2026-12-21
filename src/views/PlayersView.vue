@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue'
 import AddDropModal from '@/components/AddDropModal.vue'
 import PlayerCell from '@/components/PlayerCell.vue'
+import { compareBasePlayer } from '@/lib/playerCard'
 import { CATS, fmtStat } from '@/lib/stats'
 import { useLeagueStore } from '@/stores/league'
 import { useMarketStore, type FreeAgent, type Period, type SortKey } from '@/stores/market'
@@ -115,6 +116,15 @@ const arrow = (k: SortKey) => (store.sortKey === k ? (store.desc ? ' ▾' : ' �
     </p>
     <p v-if="store.error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ store.error }}</p>
     <p v-if="store.notice" class="rounded bg-green-50 px-3 py-2 text-xs text-green-800">{{ store.notice }}</p>
+    <div
+      v-if="compareBasePlayer"
+      class="flex items-center justify-between gap-2 rounded border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs text-purple-900"
+    >
+      <span>對比基準：<b>{{ compareBasePlayer.full_name }}</b>（點擊另一位球員姓名即可進行 1v1 對比）</span>
+      <button type="button" class="shrink-0 text-purple-700 underline hover:text-purple-950" @click="compareBasePlayer = null">
+        取消
+      </button>
+    </div>
 
     <div class="w-full max-w-full overflow-x-auto rounded border border-gray-300 bg-white" :class="{ 'opacity-60': store.loading }">
       <table class="tbl min-w-[760px] sm:min-w-[860px]">

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import CompareModal from '@/components/CompareModal.vue'
 import { fmtDay, fmtTime } from '@/lib/dates'
 import { errMsg } from '@/lib/errors'
 import {
   activeCardPlayer,
   closePlayerCard,
+  compareBasePlayer,
   fetchPlayerCard,
+  type CardPlayer,
   type PlayerLog,
   type UpcomingGame,
 } from '@/lib/playerCard'
@@ -14,6 +17,22 @@ const loading = ref(false)
 const error = ref('')
 const logs = ref<PlayerLog[]>([])
 const upcoming = ref<UpcomingGame[]>([])
+const comparePair = ref<{ left: CardPlayer; right: CardPlayer } | null>(null)
+
+function onCompareClick() {
+  const cur = activeCardPlayer.value
+  if (!cur) return
+  if (!compareBasePlayer.value) {
+    compareBasePlayer.value = cur
+    closePlayerCard()
+    return
+  }
+  if (compareBasePlayer.value.id === cur.id) {
+    compareBasePlayer.value = null
+    return
+  }
+  comparePair.value = { left: compareBasePlayer.value, right: cur }
+}
 
 watch(
   activeCardPlayer,
@@ -71,13 +90,33 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
               {{ activeCardPlayer.nba_team ?? 'FA' }} · {{ activeCardPlayer.positions.join(', ') || '-' }}
             </p>
           </div>
-          <button
-            type="button"
-            class="rounded border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-100"
-            @click="closePlayerCard"
-          >
-            關閉 ✕
-          </button>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              class="rounded border px-2 py-1 text-xs font-medium transition"
+              :class="
+                compareBasePlayer?.id === activeCardPlayer.id
+                  ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'
+                  : 'border-brand bg-purple-50 text-brand hover:bg-purple-100'
+              "
+              @click="onCompareClick"
+            >
+              {{
+                !compareBasePlayer
+                  ? '對比基準'
+                  : compareBasePlayer.id === activeCardPlayer.id
+                    ? '取消對比'
+                    : `與 ${compareBasePlayer.full_name} 對比`
+              }}
+            </button>
+            <button
+              type="button"
+              class="rounded border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-100"
+              @click="closePlayerCard"
+            >
+              關閉 ✕
+            </button>
+          </div>
         </div>
 
         <p v-if="error" class="mt-3 rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>
@@ -154,4 +193,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       </div>
     </div>
   </Teleport>
+  <CompareModal
+    v-if="comparePair"
+    :left="comparePair.left"
+    :right="comparePair.right"
+    @close="comparePair = null"
+  />
 </template>

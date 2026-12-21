@@ -37,7 +37,22 @@ interface CardData {
   upcoming: UpcomingGame[]
 }
 
+export interface CompareStatsRow {
+  player_id: string
+  gp: number
+  fg_pct: number
+  ft_pct: number
+  tpm: number
+  pts: number
+  reb: number
+  ast: number
+  stl: number
+  blk: number
+  tov: number
+}
+
 export const activeCardPlayer = ref<CardPlayer | null>(null)
+export const compareBasePlayer = ref<CardPlayer | null>(null)
 const cache = new Map<string, CardData>()
 
 export function openPlayerCard(p: CardPlayer) {
@@ -46,6 +61,17 @@ export function openPlayerCard(p: CardPlayer) {
 
 export function closePlayerCard() {
   activeCardPlayer.value = null
+}
+
+export async function fetchCompareStats(playerIds: string[], days: number | null): Promise<Record<string, CompareStatsRow>> {
+  const { data, error } = await supabase.rpc('player_period_stats', {
+    p_days: days,
+    p_player_ids: playerIds,
+  })
+  if (error) throw error
+  const map: Record<string, CompareStatsRow> = {}
+  for (const r of (data ?? []) as CompareStatsRow[]) map[r.player_id] = r
+  return map
 }
 
 function oppOf(team: string | null, home: string, away: string): string {
