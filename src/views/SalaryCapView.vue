@@ -47,6 +47,7 @@ const schedFilter = ref<'all' | 'today' | 'tomorrow'>('all')
 const scheduleTeams = ref<{ today: Set<string>; tomorrow: Set<string> } | null>(null)
 const page = ref(0)
 const pool = ref<PoolPlayer[]>([])
+const fullSliceMode = ref(false)
 const hasMore = ref(false)
 const loading = ref(false)
 const saving = ref(false)
@@ -133,13 +134,15 @@ async function fetchPool() {
   error.value = ''
   try {
     const filteringSched = schedFilter.value !== 'all'
+    const batchMode = filteringSched || tier.value !== ''
+    fullSliceMode.value = batchMode
     const sched = filteringSched ? await ensureScheduleTeams() : null
     const { data, error: e } = await supabase.rpc('get_salary_cap_pool', {
       p_league_id: lg.league.id,
       p_search: search.value || null,
       p_position: position.value || null,
-      p_limit: filteringSched ? 200 : PAGE_SIZE + 1,
-      p_offset: filteringSched ? 0 : page.value * PAGE_SIZE,
+      p_limit: batchMode ? 200 : PAGE_SIZE + 1,
+      p_offset: batchMode ? 0 : page.value * PAGE_SIZE,
       p_tier: tier.value || null,
     })
     if (e) throw e
@@ -147,9 +150,9 @@ async function fetchPool() {
     if (filteringSched && sched) {
       const set = schedFilter.value === 'today' ? sched.today : sched.tomorrow
       list = list.filter((p) => p.nba_team && set.has(p.nba_team))
-      const start = page.value * PAGE_SIZE
-      hasMore.value = list.length > start + PAGE_SIZE
-      pool.value = list.slice(start, start + PAGE_SIZE)
+    }
+    if (batchMode) {
+      pool.value = list
     } else {
       hasMore.value = list.length > PAGE_SIZE
       pool.value = list.slice(0, PAGE_SIZE)
@@ -160,6 +163,29 @@ async function fetchPool() {
     loading.value = false
   }
 }
+
+const displayedPool = computed(() => {
+  let list = pool.value
+  if (tier.value !== '') {
+    const rem = remaining.value
+    list = [...list].sort((a, b) => {
+      const aAff = effPlayer(a).salary <= rem ? 0 : 1
+      const bAff = effPlayer(b).salary <= rem ? 0 : 1
+      if (aAff !== bAff) return aAff - bAff
+      if (b.salary !== a.salary) return b.salary - a.salary
+      return Number(b.pts) - Number(a.pts)
+    })
+  }
+  if (fullSliceMode.value) {
+    const start = page.value * PAGE_SIZE
+    return list.slice(start, start + PAGE_SIZE)
+  }
+  return list
+})
+
+const canNextPage = computed(() =>
+  fullSliceMode.value ? pool.value.length > (page.value + 1) * PAGE_SIZE : hasMore.value,
+)
 
 async function initRoster() {
   if (!lg.league || !lg.team) return
@@ -535,7 +561,7 @@ async function saveLineup() {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="p in pool" :key="p.id" class="bg-white hover:bg-gray-50">
+          <tr v-for="p in displayedPool" :key="p.id" class="bg-white hover:bg-gray-50">
             <td class="sticky left-0 z-10 bg-inherit text-center">
               <span v-if="selectedIds.has(p.id)" class="text-xs font-semibold text-emerald-700">已選</span>
               <span
@@ -579,9 +605,9 @@ async function saveLineup() {
     </div>
 
     <div class="flex items-center justify-between text-xs text-gray-500">
-      <button type="button" class="btn-ghost" :disabled="page === 0" @click="page--; fetchPool()">上一頁</button>
+      <button type="button" class="btn-ghost" :disabled="page === 0" @click="page--; if (!fullSliceMode) fetchPool()">上一頁</button>
       <span>第 {{ page + 1 }} 頁</span>
-      <button type="button" class="btn-ghost" :disabled="!hasMore" @click="page++; fetchPool()">下一頁</button>
+      <button type="button" class="btn-ghost" :disabled="!canNextPage" @click="page++; if (!fullSliceMode) fetchPool()">下一頁</button>
     </div>
 
     <ConfirmModal
