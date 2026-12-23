@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { addDays, fmtDay, fmtTime, mondayOf, nyToday } from '@/lib/dates'
 import { errMsg } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
@@ -61,7 +61,7 @@ const saving = ref(false)
 const error = ref('')
 const notice = ref('')
 
-const limit = computed(() => lg.league?.weekly_transaction_limit ?? 2)
+const limit = computed(() => lg.league?.weekly_transaction_limit ?? 4)
 const isPastWeek = computed(() => weekStart.value < curWeekStart)
 const canEdit = computed(() => !isPastWeek.value && !lg.league?.is_archived)
 
@@ -89,6 +89,27 @@ function isSelected(d: string, abbr: string) {
 function isOpponentLocked(g: WeekGame, abbr: string) {
   const opp = g.home_team === abbr ? g.away_team : g.home_team
   return isSelected(g.game_date, opp) && !isSelected(g.game_date, abbr)
+}
+
+const opponentPicksMap = computed(() => {
+  const map = new Map<string, string[]>()
+  for (const s of standings.value) {
+    if (s.team_id === lg.team?.id) continue
+    for (const pk of s.picks ?? []) {
+      const k = pickKey(pk.pick_date, pk.nba_team)
+      let arr = map.get(k)
+      if (!arr) {
+        arr = []
+        map.set(k, arr)
+      }
+      arr.push(s.team_name)
+    }
+  }
+  return map
+})
+
+function opponentPickers(d: string, abbr: string) {
+  return opponentPicksMap.value.get(pickKey(d, abbr)) ?? []
 }
 
 const gamesByDate = computed(() => {
@@ -132,6 +153,16 @@ async function loadBoard() {
 }
 
 onMounted(loadBoard)
+
+watch(
+  () => [lg.league?.id, lg.team?.id] as const,
+  ([lid, tid], [oldLid, oldTid]) => {
+    if (lid !== oldLid || tid !== oldTid) {
+      mySelected.value = []
+      if (lid) loadBoard()
+    }
+  },
+)
 
 function shiftWeek(delta: number) {
   const next = addDays(weekStart.value, delta * 7)
@@ -325,7 +356,9 @@ async function savePicks() {
                     ? 'border-brand bg-purple-50 text-brand ring-1 ring-brand'
                     : g.locked || isOpponentLocked(g, g.away_team)
                       ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400'
-                      : 'border-gray-200 bg-white text-gray-800 hover:border-brand'
+                      : opponentPickers(g.game_date, g.away_team).length
+                        ? 'border-amber-400 bg-amber-50/70 text-gray-800 ring-1 ring-amber-300 hover:border-brand'
+                        : 'border-gray-200 bg-white text-gray-800 hover:border-brand'
                 "
                 :disabled="!isSelected(g.game_date, g.away_team) && (g.locked || isOpponentLocked(g, g.away_team))"
                 @click="togglePick(g, g.away_team)"
@@ -336,6 +369,13 @@ async function savePicks() {
                 </span>
                 <span class="text-[10px] text-gray-500">
                   客 · 本週{{ teamInfoMap.get(g.away_team)?.total_games ?? 0 }}場
+                </span>
+                <span
+                  v-if="opponentPickers(g.game_date, g.away_team).length"
+                  class="mt-0.5 max-w-full truncate rounded bg-amber-100 px-1 text-[9px] font-semibold text-amber-800"
+                  :title="opponentPickers(g.game_date, g.away_team).join(', ')"
+                >
+                  👤 {{ opponentPickers(g.game_date, g.away_team).join(', ') }}
                 </span>
               </button>
 
@@ -360,7 +400,9 @@ async function savePicks() {
                     ? 'border-brand bg-purple-50 text-brand ring-1 ring-brand'
                     : g.locked || isOpponentLocked(g, g.home_team)
                       ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400'
-                      : 'border-gray-200 bg-white text-gray-800 hover:border-brand'
+                      : opponentPickers(g.game_date, g.home_team).length
+                        ? 'border-amber-400 bg-amber-50/70 text-gray-800 ring-1 ring-amber-300 hover:border-brand'
+                        : 'border-gray-200 bg-white text-gray-800 hover:border-brand'
                 "
                 :disabled="!isSelected(g.game_date, g.home_team) && (g.locked || isOpponentLocked(g, g.home_team))"
                 @click="togglePick(g, g.home_team)"
@@ -371,6 +413,13 @@ async function savePicks() {
                 </span>
                 <span class="text-[10px] text-gray-500">
                   主 · 本週{{ teamInfoMap.get(g.home_team)?.total_games ?? 0 }}場
+                </span>
+                <span
+                  v-if="opponentPickers(g.game_date, g.home_team).length"
+                  class="mt-0.5 max-w-full truncate rounded bg-amber-100 px-1 text-[9px] font-semibold text-amber-800"
+                  :title="opponentPickers(g.game_date, g.home_team).join(', ')"
+                >
+                  👤 {{ opponentPickers(g.game_date, g.home_team).join(', ') }}
                 </span>
               </button>
             </div>

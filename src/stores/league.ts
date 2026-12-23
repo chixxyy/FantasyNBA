@@ -82,6 +82,23 @@ export const useLeagueStore = defineStore('league', () => {
   }
 
   watch(
+    () => auth.user?.id ?? null,
+    (uid) => {
+      if (!uid) {
+        entries.value = []
+        loadedFor.value = null
+        activeTeamId.value = null
+        pendingTradesCount.value = 0
+        localStorage.removeItem(STORAGE_KEY)
+      } else if (loadedFor.value && loadedFor.value !== uid) {
+        entries.value = []
+        loadedFor.value = null
+        activeTeamId.value = null
+      }
+    },
+  )
+
+  watch(
     () => [team.value?.id, league.value?.id, league.value?.draft_status] as const,
     ([tid, lid, ds]) => {
       if (tradeChannel) {
