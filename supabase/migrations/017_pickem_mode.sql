@@ -1,0 +1,375 @@
+-- 017_pickem_mode.sql
+-- Team Wins Pick'em mode ('pickem'): pick up to 2 NBA teams per week (shared picks allowed),
+-- earn 1 point per real NBA win from pick_date through week_end, cumulative through playoffs.
+
+alter table public.leagues drop constraint if exists leagues_game_mode_check;
+alter table public.leagues add constraint leagues_game_mode_check
+  check (game_mode in ('standard', 'sprint', 'salary_cap', 'pickem'));
+
+create table if not exists public.team_picks (
+  id uuid primary key default gen_random_uuid(),
+  league_id uuid not null references public.leagues (id) on delete cascade,
+  team_id uuid not null references public.teams (id) on delete cascade,
+  week_start date not null,
+  pick_date date not null default public.nba_today(),
+  nba_team text not null,
+  created_at timestamptz not null default now(),
+  unique (team_id, week_start, nba_team)
+);
+create index if not exists team_picks_league_week_idx on public.team_picks (league_id, week_start);
+
+alter table public.team_picks enable row level security;
+drop policy if exists team_picks_select on public.team_picks;
+create policy team_picks_select on public.team_picks for select to authenticated
+  using (public.is_league_member(league_id));
+
+-- Update create_league_and_team to support 'pickem'
+create or replace function public.create_league_and_team(
+  p_league_name text,
+  p_team_name text,
+  p_max_teams smallint default 2,
+  p_draft_rounds smallint default 12,
+  p_weekly_limit smallint default 7,
+  p_game_mode text default 'standard',
+  p_weeks smallint default 1,
+  p_active_teams_only boolean default false
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid          uuid := auth.uid();
+  v_today        date := public.nba_today();
+  v_ws           date := date_trunc('week', public.nba_today()::timestamp)::date;
+  v_mode         text := coalesce(nullif(trim(p_game_mode), ''), 'standard');
+  v_weeks        int  := greatest(1, least(coalesce(p_weeks, 1)::int, 2));
+  v_season_end   date;
+  v_slots        jsonb;
+  v_roster_max   int;
+  v_weekly_limit smallint := p_weekly_limit;
+  v_draft_status text := 'pending';
+  v_rounds       smallint := p_draft_rounds;
+  v_active_only  boolean := false;
+  v_code         text;
+  v_lid          uuid;
+  v_tid          uuid;
+begin
+  if v_uid is null then raise exception 'UNAUTHENTICATED' using errcode = '28000'; end if;
+  if nullif(trim(p_league_name), '') is null then raise exception 'LEAGUE_NAME_REQUIRED'; end if;
+  if nullif(trim(p_team_name), '') is null then raise exception 'TEAM_NAME_REQUIRED'; end if;
+  if v_mode not in ('standard', 'sprint', 'salary_cap', 'pickem') then
+    raise exception 'INVALID_GAME_MODE' using errcode = 'P0001';
+  end if;
+
+  if v_mode = 'sprint' then
+    v_season_end := v_ws + 6;
+    v_slots := '{"PG":1,"SG":1,"SF":1,"PF":1,"C":1,"UTIL":1,"BN":1}'::jsonb;
+    v_roster_max := greatest(p_draft_rounds::int + 1, 7);
+  elsif v_mode = 'salary_cap' then
+    v_season_end := v_ws + (v_weeks * 7 - 1);
+    v_slots := '{"PG":1,"SG":1,"SF":1,"PF":1,"C":1,"UTIL":1}'::jsonb;
+    v_roster_max := 6;
+    v_weekly_limit := 3;
+    v_draft_status := 'completed';
+    v_rounds := 6;
+    v_active_only := coalesce(p_active_teams_only, false);
+  elsif v_mode = 'pickem' then
+    v_season_end := v_ws + 180;
+    v_slots := '{}'::jsonb;
+    v_roster_max := 0;
+    v_weekly_limit := 2;
+    v_draft_status := 'completed';
+    v_rounds := 0;
+  else
+    v_season_end := v_ws + 140;
+    v_slots := '{"PG":1,"SG":1,"SF":1,"PF":1,"C":1,"G":1,"F":1,"UTIL":3,"BN":4,"IL":2}'::jsonb;
+    v_roster_max := 15;
+  end if;
+
+  loop
+    v_code := upper(substring(replace(gen_random_uuid()::text, '-', '') from 1 for 6));
+    exit when not exists (select 1 from public.leagues where invite_code = v_code);
+  end loop;
+
+  insert into public.leagues (
+    name, commissioner_id, season, season_start, season_end,
+    max_teams, roster_max, weekly_transaction_limit, roster_slots,
+    invite_code, draft_status, draft_rounds, game_mode, salary_cap, active_teams_only
+  ) values (
+    trim(p_league_name), v_uid, to_char(v_today, 'YYYY'),
+    v_ws, v_season_end,
+    p_max_teams, v_roster_max, v_weekly_limit, v_slots,
+    v_code, v_draft_status, v_rounds, v_mode, 100, v_active_only
+  ) returning id into v_lid;
+
+  insert into public.teams (league_id, user_id, name)
+  values (v_lid, v_uid, trim(p_team_name))
+  returning id into v_tid;
+
+  return jsonb_build_object('league_id', v_lid, 'team_id', v_tid, 'invite_code', v_code);
+end $$;
+
+revoke all on function public.create_league_and_team(text, text, smallint, smallint, smallint, text, smallint, boolean) from public, anon;
+grant execute on function public.create_league_and_team(text, text, smallint, smallint, smallint, text, smallint, boolean) to authenticated;
+
+-- Update join_league_by_code to allow joining 'pickem' leagues anytime before archive
+create or replace function public.join_league_by_code(
+  p_invite_code text,
+  p_team_name text
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid    uuid := auth.uid();
+  v_league public.leagues%rowtype;
+  v_cnt    int;
+  v_tid    uuid;
+begin
+  if v_uid is null then raise exception 'UNAUTHENTICATED' using errcode = '28000'; end if;
+  if nullif(trim(p_team_name), '') is null then raise exception 'TEAM_NAME_REQUIRED'; end if;
+
+  select * into v_league from public.leagues
+  where invite_code = upper(trim(p_invite_code)) for update;
+  if not found then raise exception 'INVITE_CODE_INVALID' using errcode = 'P0001'; end if;
+
+  if exists (select 1 from public.teams where league_id = v_league.id and user_id = v_uid) then
+    raise exception 'ALREADY_IN_LEAGUE' using errcode = 'P0001';
+  end if;
+  if v_league.game_mode not in ('salary_cap', 'pickem') and v_league.draft_status <> 'pending' then
+    raise exception 'DRAFT_ALREADY_STARTED' using errcode = 'P0001';
+  end if;
+  if coalesce((to_jsonb(v_league)->>'is_archived')::boolean, false) then
+    raise exception 'LEAGUE_ARCHIVED' using errcode = 'P0001';
+  end if;
+
+  select count(*) into v_cnt from public.teams where league_id = v_league.id;
+  if v_cnt >= v_league.max_teams then
+    raise exception 'LEAGUE_FULL' using errcode = 'P0001';
+  end if;
+
+  insert into public.teams (league_id, user_id, name)
+  values (v_league.id, v_uid, trim(p_team_name))
+  returning id into v_tid;
+
+  if v_league.game_mode = 'salary_cap' and v_cnt + 1 >= 2 then
+    perform public._generate_season_schedule(v_league.id);
+  end if;
+
+  return jsonb_build_object('league_id', v_league.id, 'team_id', v_tid);
+end $$;
+
+-- Save weekly NBA team picks (up to 2 teams/week; locked once a team's game on/after pick_date starts)
+create or replace function public.save_team_picks(
+  p_team_id uuid,
+  p_week_start date,
+  p_nba_teams text[]
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid      uuid := auth.uid();
+  v_team     public.teams%rowtype;
+  v_league   public.leagues%rowtype;
+  v_today    date := public.nba_today();
+  v_cur_ws   date := date_trunc('week', public.nba_today()::timestamp)::date;
+  v_wend     date := p_week_start + 6;
+  v_clean    text[];
+  v_old      record;
+  v_abbr     text;
+begin
+  if v_uid is null then raise exception 'UNAUTHENTICATED' using errcode = '28000'; end if;
+  select * into v_team from public.teams where id = p_team_id for update;
+  if not found then raise exception 'TEAM_NOT_FOUND'; end if;
+  if v_team.user_id <> v_uid then raise exception 'FORBIDDEN'; end if;
+
+  select * into v_league from public.leagues where id = v_team.league_id;
+  if v_league.game_mode <> 'pickem' then raise exception 'INVALID_GAME_MODE' using errcode = 'P0001'; end if;
+  if coalesce((to_jsonb(v_league)->>'is_archived')::boolean, false) then raise exception 'LEAGUE_ARCHIVED' using errcode = 'P0001'; end if;
+  if p_week_start < v_cur_ws then raise exception 'DATE_NOT_EDITABLE' using errcode = 'P0001'; end if;
+
+  select coalesce(array_agg(distinct upper(trim(x))), array[]::text[])
+  into v_clean
+  from unnest(coalesce(p_nba_teams, array[]::text[])) x
+  where nullif(trim(x), '') is not null;
+
+  if cardinality(v_clean) > coalesce(v_league.weekly_transaction_limit, 2) then
+    raise exception 'WEEKLY_LIMIT_REACHED' using errcode = 'P0001';
+  end if;
+
+  -- Existing picks whose game already started on/after their pick_date cannot be removed
+  for v_old in
+    select tp.nba_team, tp.pick_date
+    from public.team_picks tp
+    where tp.team_id = p_team_id and tp.week_start = p_week_start
+  loop
+    if not (v_old.nba_team = any(v_clean)) and exists (
+      select 1 from public.nba_games g
+      where g.game_date between greatest(p_week_start, v_old.pick_date) and v_wend
+        and (g.home_team = v_old.nba_team or g.away_team = v_old.nba_team)
+        and g.start_time_utc <= now()
+    ) then
+      raise exception 'PLAYER_LOCKED' using errcode = 'P0001';
+    end if;
+  end loop;
+
+  -- Newly added teams cannot have a game starting already today
+  foreach v_abbr in array v_clean loop
+    if not exists (
+      select 1 from public.team_picks tp
+      where tp.team_id = p_team_id and tp.week_start = p_week_start and tp.nba_team = v_abbr
+    ) and exists (
+      select 1 from public.nba_games g
+      where g.game_date = v_today
+        and (g.home_team = v_abbr or g.away_team = v_abbr)
+        and g.start_time_utc <= now()
+    ) then
+      raise exception 'ADD_PLAYER_LOCKED' using errcode = 'P0001';
+    end if;
+  end loop;
+
+  delete from public.team_picks
+  where team_id = p_team_id
+    and week_start = p_week_start
+    and not (nba_team = any(v_clean));
+
+  foreach v_abbr in array v_clean loop
+    insert into public.team_picks (league_id, team_id, week_start, pick_date, nba_team)
+    values (v_team.league_id, p_team_id, p_week_start, greatest(v_today, p_week_start), v_abbr)
+    on conflict (team_id, week_start, nba_team) do nothing;
+  end loop;
+end $$;
+
+revoke all on function public.save_team_picks(uuid, date, text[]) from public, anon;
+grant execute on function public.save_team_picks(uuid, date, text[]) to authenticated;
+
+-- Pick'em board: weekly NBA team schedule/wins + league standings
+create or replace function public.get_pickem_board(
+  p_league_id uuid,
+  p_week_start date default null
+) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_league public.leagues%rowtype;
+  v_ws     date := coalesce(p_week_start, date_trunc('week', public.nba_today()::timestamp)::date);
+  v_we     date := v_ws + 6;
+  v_today  date := public.nba_today();
+  v_teams  jsonb;
+  v_stand  jsonb;
+begin
+  if not public.is_league_member(p_league_id) then raise exception 'FORBIDDEN'; end if;
+  select * into v_league from public.leagues where id = p_league_id;
+
+  with week_games as (
+    select game_date, home_team, away_team, home_score, away_score, status, start_time_utc
+    from public.nba_games
+    where game_date between v_ws and v_we and status <> 'postponed'
+  ),
+  all_abbrs as (
+    select distinct home_team as abbr from week_games
+    union
+    select distinct away_team as abbr from week_games
+  ),
+  team_sched as (
+    select
+      a.abbr,
+      count(*) filter (where g.home_team = a.abbr or g.away_team = a.abbr)::int as total_games,
+      count(*) filter (
+        where g.status = 'final' and (
+          (g.home_team = a.abbr and g.home_score > g.away_score)
+          or (g.away_team = a.abbr and g.away_score > g.home_score)
+        )
+      )::int as wins,
+      count(*) filter (where g.start_time_utc > now())::int as upcoming_games,
+      bool_or(g.game_date = v_today and g.start_time_utc <= now()) as locked_today
+    from all_abbrs a
+    join week_games g on g.home_team = a.abbr or g.away_team = a.abbr
+    group by a.abbr
+  )
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'abbr', abbr,
+        'total_games', total_games,
+        'wins', wins,
+        'upcoming_games', upcoming_games,
+        'locked_today', coalesce(locked_today, false)
+      )
+      order by total_games desc, abbr
+    ),
+    '[]'::jsonb
+  )
+  into v_teams
+  from team_sched;
+
+  with pick_wins as (
+    select
+      tp.team_id,
+      tp.week_start,
+      tp.nba_team,
+      tp.pick_date,
+      count(g.id)::int as wins
+    from public.team_picks tp
+    left join public.nba_games g
+      on g.game_date between greatest(tp.week_start, tp.pick_date) and (tp.week_start + 6)
+     and g.status = 'final'
+     and (
+       (g.home_team = tp.nba_team and g.home_score > g.away_score)
+       or (g.away_team = tp.nba_team and g.away_score > g.home_score)
+     )
+    where tp.league_id = p_league_id
+    group by tp.team_id, tp.week_start, tp.nba_team, tp.pick_date
+  ),
+  week_picks as (
+    select
+      pw.team_id,
+      jsonb_agg(
+        jsonb_build_object(
+          'nba_team', pw.nba_team,
+          'pick_date', pw.pick_date,
+          'wins', pw.wins,
+          'locked', exists (
+            select 1 from public.nba_games g
+            where g.game_date between greatest(pw.week_start, pw.pick_date) and (pw.week_start + 6)
+              and (g.home_team = pw.nba_team or g.away_team = pw.nba_team)
+              and g.start_time_utc <= now()
+          )
+        )
+        order by pw.nba_team
+      ) as picks,
+      sum(pw.wins)::int as week_wins
+    from pick_wins pw
+    where pw.week_start = v_ws
+    group by pw.team_id
+  ),
+  season_totals as (
+    select team_id, sum(wins)::int as total_wins
+    from pick_wins
+    group by team_id
+  )
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'team_id', tm.id,
+        'team_name', tm.name,
+        'week_wins', coalesce(wp.week_wins, 0),
+        'total_wins', coalesce(st.total_wins, 0),
+        'picks', coalesce(wp.picks, '[]'::jsonb)
+      )
+      order by coalesce(st.total_wins, 0) desc, coalesce(wp.week_wins, 0) desc, tm.created_at
+    ),
+    '[]'::jsonb
+  )
+  into v_stand
+  from public.teams tm
+  left join week_picks wp on wp.team_id = tm.id
+  left join season_totals st on st.team_id = tm.id
+  where tm.league_id = p_league_id;
+
+  return jsonb_build_object(
+    'week_start', v_ws,
+    'week_end', v_we,
+    'nba_teams', v_teams,
+    'standings', v_stand
+  );
+end $$;
+
+revoke all on function public.get_pickem_board(uuid, date) from public, anon;
+grant execute on function public.get_pickem_board(uuid, date) to authenticated;
+
+notify pgrst, 'reload schema';

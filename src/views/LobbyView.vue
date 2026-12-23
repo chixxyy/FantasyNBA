@@ -16,12 +16,14 @@ const roster = useRosterStore()
 // 建立聯盟
 const leagueName = ref('')
 const teamNameCreate = ref('')
-const gameMode = ref<'standard' | 'sprint' | 'salary_cap'>('standard')
+const gameMode = ref<'standard' | 'sprint' | 'salary_cap' | 'pickem'>('standard')
 const maxTeams = ref(2)
 const draftRounds = ref(12)
 const weeklyLimit = ref(7)
+const capWeeks = ref<1 | 2>(1)
+const activeTeamsOnly = ref(false)
 
-function selectGameMode(mode: 'standard' | 'sprint' | 'salary_cap') {
+function selectGameMode(mode: 'standard' | 'sprint' | 'salary_cap' | 'pickem') {
   gameMode.value = mode
   if (mode === 'sprint') {
     draftRounds.value = 6
@@ -29,6 +31,9 @@ function selectGameMode(mode: 'standard' | 'sprint' | 'salary_cap') {
   } else if (mode === 'salary_cap') {
     draftRounds.value = 6
     weeklyLimit.value = 0
+  } else if (mode === 'pickem') {
+    draftRounds.value = 0
+    weeklyLimit.value = 2
   } else {
     draftRounds.value = 12
     weeklyLimit.value = 7
@@ -57,12 +62,20 @@ async function createLeague() {
       p_draft_rounds: draftRounds.value,
       p_weekly_limit: weeklyLimit.value,
       p_game_mode: gameMode.value,
+      p_weeks: gameMode.value === 'salary_cap' ? capWeeks.value : 1,
+      p_active_teams_only: gameMode.value === 'salary_cap' ? activeTeamsOnly.value : false,
     })
     if (e) throw e
     const res = data as { team_id: string }
     await lg.refresh()
     lg.selectTeam(res.team_id)
-    router.push(lg.league?.game_mode === 'salary_cap' ? '/salary-cap' : '/draft')
+    router.push(
+      lg.league?.game_mode === 'pickem'
+        ? '/pickem'
+        : lg.league?.game_mode === 'salary_cap'
+          ? '/salary-cap'
+          : '/draft',
+    )
   } catch (e) {
     error.value = errMsg(e)
   } finally {
@@ -82,7 +95,13 @@ async function joinLeague() {
     const res = data as { team_id: string }
     await lg.refresh()
     lg.selectTeam(res.team_id)
-    router.push(lg.league?.game_mode === 'salary_cap' ? '/salary-cap' : '/draft')
+    router.push(
+      lg.league?.game_mode === 'pickem'
+        ? '/pickem'
+        : lg.league?.game_mode === 'salary_cap'
+          ? '/salary-cap'
+          : '/draft',
+    )
   } catch (e) {
     error.value = errMsg(e)
   } finally {
@@ -90,9 +109,10 @@ async function joinLeague() {
   }
 }
 
-function enterTeam(teamId: string, draftStatus?: string) {
+function enterTeam(teamId: string, draftStatus?: string, mode?: string) {
   lg.selectTeam(teamId)
-  router.push(draftStatus === 'completed' ? '/team' : '/draft')
+  if (mode === 'pickem') router.push('/pickem')
+  else router.push(draftStatus === 'completed' ? '/team' : '/draft')
 }
 
 async function confirmArchiveLeague() {
@@ -175,7 +195,13 @@ async function confirmLeaveLeague() {
               v-else-if="e.league.game_mode === 'salary_cap'"
               class="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800"
             >
-              薪資
+              薪資{{ e.league.active_teams_only ? '·季後賽池' : '' }}
+            </span>
+            <span
+              v-else-if="e.league.game_mode === 'pickem'"
+              class="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+            >
+              勝場
             </span>
             <span
               v-else
@@ -212,7 +238,7 @@ async function confirmLeaveLeague() {
                       : '等待選秀'
               }}
             </span>
-            <button class="btn-primary !py-1.5" @click="enterTeam(e.team.id, e.league.draft_status)">
+            <button class="btn-primary !py-1.5" @click="enterTeam(e.team.id, e.league.draft_status, e.league.game_mode)">
               {{ e.team.id === lg.team?.id ? '進入' : '切換並進入' }}
             </button>
             <button
@@ -275,7 +301,7 @@ async function confirmLeaveLeague() {
           <h2 class="text-base font-bold">建立新聯盟（找好友 1v1）</h2>
           <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">賽制模式</label>
-            <div class="grid grid-cols-3 gap-1.5 text-xs">
+            <div class="grid grid-cols-2 gap-1.5 text-xs sm:grid-cols-4">
               <button
                 type="button"
                 class="rounded border px-2 py-1.5 font-semibold transition"
@@ -300,14 +326,24 @@ async function confirmLeaveLeague() {
               >
                 薪資
               </button>
+              <button
+                type="button"
+                class="rounded border px-2 py-1.5 font-semibold transition"
+                :class="gameMode === 'pickem' ? 'border-brand bg-brand text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'"
+                @click="selectGameMode('pickem')"
+              >
+                勝場
+              </button>
             </div>
             <p class="mt-1 text-[11px] text-gray-500">
               {{
-                gameMode === 'salary_cap'
-                  ? '免選秀、先搶先贏 1 週對戰，用 $100 預算挑滿 6 名先發。'
-                  : gameMode === 'sprint'
-                    ? '只打本週 1 週（6 先發 + 1 板凳），快速選秀打完即結算。'
-                    : '完整多週對戰（10 先發 + 4 板凳 + 2 傷兵）。'
+                gameMode === 'pickem'
+                  ? '每週挑選看好的 NBA 球隊（可撞隊），累計勝場數一路比到季後賽！'
+                  : gameMode === 'salary_cap'
+                    ? '免選秀、先搶先贏 1 週對戰，用 $100 預算挑滿 6 名先發。'
+                    : gameMode === 'sprint'
+                      ? '只打本週 1 週（6 先發 + 1 板凳），快速選秀打完即結算。'
+                      : '完整多週對戰（10 先發 + 4 板凳 + 2 傷兵）。'
               }}
             </p>
           </div>
@@ -319,7 +355,7 @@ async function confirmLeaveLeague() {
             <label class="mb-1 block text-xs font-medium text-gray-600">你的隊伍名稱</label>
             <input v-model="teamNameCreate" required placeholder="例如：台北暴龍" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
           </div>
-          <div class="grid gap-2" :class="gameMode === 'salary_cap' ? 'grid-cols-1' : 'grid-cols-3'">
+          <div class="grid gap-2" :class="gameMode === 'salary_cap' ? 'grid-cols-2' : gameMode === 'pickem' ? 'grid-cols-1' : 'grid-cols-3'">
             <div>
               <label class="mb-1 block text-xs font-medium text-gray-600">人數上限</label>
               <select v-model.number="maxTeams" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
@@ -328,7 +364,20 @@ async function confirmLeaveLeague() {
                 <option :value="4">4 人</option>
               </select>
             </div>
-            <div v-if="gameMode !== 'salary_cap'">
+            <div v-if="gameMode === 'salary_cap'">
+              <label class="mb-1 block text-xs font-medium text-gray-600">賽程週期</label>
+              <select v-model.number="capWeeks" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
+                <option :value="1">1 週快閃</option>
+                <option :value="2">2 週（季後賽單輪）</option>
+              </select>
+            </div>
+            <div v-if="gameMode === 'salary_cap'" class="col-span-2">
+              <label class="flex cursor-pointer items-center gap-2 rounded border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700">
+                <input v-model="activeTeamsOnly" type="checkbox" class="rounded border-gray-300 text-brand" />
+                <span>僅限未淘汰／近期有賽程球隊（適合季後賽分輪制）</span>
+              </label>
+            </div>
+            <div v-if="gameMode === 'standard' || gameMode === 'sprint'">
               <label class="mb-1 block text-xs font-medium text-gray-600">選秀輪數</label>
               <select v-model.number="draftRounds" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
                 <option :value="6">6 輪（快閃）</option>
@@ -339,7 +388,7 @@ async function confirmLeaveLeague() {
                 <option :value="15">15 輪</option>
               </select>
             </div>
-            <div v-if="gameMode !== 'salary_cap'">
+            <div v-if="gameMode === 'standard' || gameMode === 'sprint'">
               <label class="mb-1 block text-xs font-medium text-gray-600">每週簽約上限</label>
               <select v-model.number="weeklyLimit" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
                 <option :value="2">2 次</option>
