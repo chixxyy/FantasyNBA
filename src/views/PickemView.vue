@@ -265,7 +265,8 @@ async function savePicks() {
                 >
                   {{ pk.nba_team }}
                   <span class="text-[10px] text-gray-500">{{ fmtDay(pk.pick_date) }}</span>
-                  <span class="text-brand">{{ pk.wins }}W-{{ pk.losses ?? 0 }}L</span>
+                  <span v-if="pk.wins > 0" class="font-bold text-green-700">勝</span>
+                  <span v-else-if="(pk.losses ?? 0) > 0" class="font-bold text-red-600">敗</span>
                   <span v-if="pk.locked" title="已開打鎖定">🔒</span>
                 </span>
               </div>
