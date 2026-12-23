@@ -407,7 +407,6 @@ async function saveLineup() {
   <div class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h1 class="text-lg font-bold">薪資組隊</h1>
         <p class="text-xs text-gray-500">
           免選秀、先搶先贏 ${{ cap }} 預算內選滿 6 人，限 <b>S 級($28+) 1 名</b>、<b>A 級($21–$27) {{ aLimit }} 名</b>（每多賺 $10 解鎖 +1 A 級），本週限換 <b>{{ swapLimit }}</b> 人次。
           <span v-if="lg.league?.active_teams_only" class="ml-1 rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-brand">

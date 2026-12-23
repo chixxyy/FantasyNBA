@@ -32,7 +32,7 @@ function selectGameMode(mode: 'standard' | 'sprint' | 'salary_cap' | 'pickem') {
     draftRounds.value = 6
     weeklyLimit.value = 0
   } else if (mode === 'pickem') {
-    draftRounds.value = 0
+    draftRounds.value = 1
     weeklyLimit.value = 2
   } else {
     draftRounds.value = 12

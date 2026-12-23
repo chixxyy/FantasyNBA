@@ -104,17 +104,17 @@ declare
   v_today       date := public.nba_today();
 begin
   if not public.is_league_member(p_league_id) then raise exception 'FORBIDDEN'; end if;
-  select coalesce(active_teams_only, false) into v_active_only from public.leagues where id = p_league_id;
+  select coalesce(l.active_teams_only, false) into v_active_only from public.leagues l where l.id = p_league_id;
 
   return query
   with l14 as (select * from public.player_period_stats(14)),
        ssn as (select * from public.player_period_stats(null)),
        active_teams as (
-         select home_team as abbr from public.nba_games
-         where game_date between v_today and v_today + 13 and status <> 'postponed'
+         select g.home_team as abbr from public.nba_games g
+         where g.game_date between v_today and v_today + 13 and g.status <> 'postponed'
          union
-         select away_team as abbr from public.nba_games
-         where game_date between v_today and v_today + 13 and status <> 'postponed'
+         select g.away_team as abbr from public.nba_games g
+         where g.game_date between v_today and v_today + 13 and g.status <> 'postponed'
        ),
        eff as (
          select

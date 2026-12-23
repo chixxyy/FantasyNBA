@@ -77,7 +77,7 @@ begin
     v_roster_max := 0;
     v_weekly_limit := 2;
     v_draft_status := 'completed';
-    v_rounds := 0;
+    v_rounds := 1;
   else
     v_season_end := v_ws + 140;
     v_slots := '{"PG":1,"SG":1,"SF":1,"PF":1,"C":1,"G":1,"F":1,"UTIL":3,"BN":4,"IL":2}'::jsonb;
@@ -250,15 +250,27 @@ declare
   v_we     date := v_ws + 6;
   v_today  date := public.nba_today();
   v_teams  jsonb;
+  v_games  jsonb;
   v_stand  jsonb;
 begin
   if not public.is_league_member(p_league_id) then raise exception 'FORBIDDEN'; end if;
   select * into v_league from public.leagues where id = p_league_id;
 
   with week_games as (
-    select game_date, home_team, away_team, home_score, away_score, status, start_time_utc
-    from public.nba_games
-    where game_date between v_ws and v_we and status <> 'postponed'
+    select
+      g.id,
+      g.game_date,
+      g.home_team,
+      g.away_team,
+      g.status,
+      g.start_time_utc,
+      coalesce(sum(s.pts) filter (where p.nba_team = g.home_team), 0) as home_score,
+      coalesce(sum(s.pts) filter (where p.nba_team = g.away_team), 0) as away_score
+    from public.nba_games g
+    left join public.player_game_stats s on s.game_id = g.id
+    left join public.players p on p.id = s.player_id
+    where g.game_date between v_ws and v_we and g.status <> 'postponed'
+    group by g.id
   ),
   all_abbrs as (
     select distinct home_team as abbr from week_games
@@ -297,21 +309,75 @@ begin
   into v_teams
   from team_sched;
 
-  with pick_wins as (
+  with wg as (
+    select
+      g.id,
+      g.game_date,
+      g.start_time_utc,
+      g.home_team,
+      g.away_team,
+      g.status,
+      coalesce(sum(s.pts) filter (where p.nba_team = g.home_team), 0) as home_score,
+      coalesce(sum(s.pts) filter (where p.nba_team = g.away_team), 0) as away_score
+    from public.nba_games g
+    left join public.player_game_stats s on s.game_id = g.id
+    left join public.players p on p.id = s.player_id
+    where g.game_date between v_ws and v_we and g.status <> 'postponed'
+    group by g.id
+  )
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', id,
+        'game_date', game_date,
+        'start_time_utc', start_time_utc,
+        'home_team', home_team,
+        'away_team', away_team,
+        'status', status,
+        'home_score', home_score,
+        'away_score', away_score,
+        'locked', start_time_utc <= now()
+      )
+      order by game_date, start_time_utc, home_team
+    ),
+    '[]'::jsonb
+  )
+  into v_games
+  from wg;
+
+  with final_scores as (
+    select
+      g.id,
+      g.game_date,
+      g.home_team,
+      g.away_team,
+      coalesce(sum(s.pts) filter (where p.nba_team = g.home_team), 0) as home_score,
+      coalesce(sum(s.pts) filter (where p.nba_team = g.away_team), 0) as away_score
+    from public.nba_games g
+    left join public.player_game_stats s on s.game_id = g.id
+    left join public.players p on p.id = s.player_id
+    where g.status = 'final'
+      and g.game_date between v_league.season_start and v_league.season_end
+    group by g.id
+  ),
+  pick_wins as (
     select
       tp.team_id,
       tp.week_start,
       tp.nba_team,
       tp.pick_date,
-      count(g.id)::int as wins
+      count(g.id) filter (
+        where (g.home_team = tp.nba_team and g.home_score > g.away_score)
+           or (g.away_team = tp.nba_team and g.away_score > g.home_score)
+      )::int as wins,
+      count(g.id) filter (
+        where (g.home_team = tp.nba_team and g.home_score < g.away_score)
+           or (g.away_team = tp.nba_team and g.away_score < g.home_score)
+      )::int as losses
     from public.team_picks tp
-    left join public.nba_games g
+    left join final_scores g
       on g.game_date between greatest(tp.week_start, tp.pick_date) and (tp.week_start + 6)
-     and g.status = 'final'
-     and (
-       (g.home_team = tp.nba_team and g.home_score > g.away_score)
-       or (g.away_team = tp.nba_team and g.away_score > g.home_score)
-     )
+     and (g.home_team = tp.nba_team or g.away_team = tp.nba_team)
     where tp.league_id = p_league_id
     group by tp.team_id, tp.week_start, tp.nba_team, tp.pick_date
   ),
@@ -323,6 +389,7 @@ begin
           'nba_team', pw.nba_team,
           'pick_date', pw.pick_date,
           'wins', pw.wins,
+          'losses', pw.losses,
           'locked', exists (
             select 1 from public.nba_games g
             where g.game_date between greatest(pw.week_start, pw.pick_date) and (pw.week_start + 6)
@@ -332,13 +399,17 @@ begin
         )
         order by pw.nba_team
       ) as picks,
-      sum(pw.wins)::int as week_wins
+      sum(pw.wins)::int as week_wins,
+      sum(pw.losses)::int as week_losses
     from pick_wins pw
     where pw.week_start = v_ws
     group by pw.team_id
   ),
   season_totals as (
-    select team_id, sum(wins)::int as total_wins
+    select
+      team_id,
+      sum(wins)::int as total_wins,
+      sum(losses)::int as total_losses
     from pick_wins
     group by team_id
   )
@@ -348,10 +419,12 @@ begin
         'team_id', tm.id,
         'team_name', tm.name,
         'week_wins', coalesce(wp.week_wins, 0),
+        'week_losses', coalesce(wp.week_losses, 0),
         'total_wins', coalesce(st.total_wins, 0),
+        'total_losses', coalesce(st.total_losses, 0),
         'picks', coalesce(wp.picks, '[]'::jsonb)
       )
-      order by coalesce(st.total_wins, 0) desc, coalesce(wp.week_wins, 0) desc, tm.created_at
+      order by coalesce(st.total_wins, 0) desc, coalesce(st.total_losses, 0) asc, coalesce(wp.week_wins, 0) desc, tm.created_at
     ),
     '[]'::jsonb
   )
@@ -365,6 +438,7 @@ begin
     'week_start', v_ws,
     'week_end', v_we,
     'nba_teams', v_teams,
+    'games', v_games,
     'standings', v_stand
   );
 end $$;
