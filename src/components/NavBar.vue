@@ -36,7 +36,6 @@ const links = computed(() => {
   if (league.league.game_mode === 'pickem') {
     return [
       { to: '/pickem', label: '預測', full: '勝場預測', icon: '🎯' },
-      { to: '/standings', label: '戰績', full: '戰績榜', icon: '🏆' },
       { to: '/lobby', label: '大廳', full: '聯盟大廳', icon: '🏟️' },
     ]
   }
@@ -67,7 +66,7 @@ function onSwitch(e: Event) {
   if (!lg || lg.draft_status !== 'completed') {
     target = '/draft'
   } else if (lg.game_mode === 'pickem') {
-    if (!['/pickem', '/standings', '/lobby'].includes(target)) target = '/pickem'
+    target = '/pickem'
   } else if (lg.game_mode === 'salary_cap') {
     if (['/players', '/trade', '/draft', '/pickem'].includes(target)) target = '/salary-cap'
   } else {

@@ -43,6 +43,11 @@ interface PickemStanding {
   picks: PlayerPick[]
 }
 
+interface SelectedPick {
+  pick_date: string
+  nba_team: string
+}
+
 const lg = useLeagueStore()
 
 const curWeekStart = mondayOf(nyToday())
@@ -50,7 +55,7 @@ const weekStart = ref(curWeekStart)
 const nbaTeams = ref<NbaTeamSched[]>([])
 const games = ref<WeekGame[]>([])
 const standings = ref<PickemStanding[]>([])
-const mySelected = ref<string[]>([])
+const mySelected = ref<SelectedPick[]>([])
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -60,8 +65,12 @@ const limit = computed(() => lg.league?.weekly_transaction_limit ?? 2)
 const isPastWeek = computed(() => weekStart.value < curWeekStart)
 const canEdit = computed(() => !isPastWeek.value && !lg.league?.is_archived)
 
+const pickKey = (d: string, abbr: string) => `${d}|${abbr}`
 const myRow = computed(() => standings.value.find((s) => s.team_id === lg.team?.id))
-const lockedSet = computed(() => new Set((myRow.value?.picks ?? []).filter((p) => p.locked).map((p) => p.nba_team)))
+const selectedKeys = computed(() => new Set(mySelected.value.map((p) => pickKey(p.pick_date, p.nba_team))))
+const lockedSet = computed(
+  () => new Set((myRow.value?.picks ?? []).filter((p) => p.locked).map((p) => pickKey(p.pick_date, p.nba_team))),
+)
 const weekEnd = computed(() => addDays(weekStart.value, 6))
 
 const minWeekStart = computed(() =>
@@ -73,16 +82,14 @@ const maxWeekStart = computed(() =>
 
 const teamInfoMap = computed(() => new Map(nbaTeams.value.map((t) => [t.abbr, t])))
 
-// If user already picked a team, any opponent facing it this week is locked (cannot bet both sides of a matchup)
-const lockedOpponents = computed(() => {
-  const set = new Set<string>()
-  const sel = new Set(mySelected.value)
-  for (const g of games.value) {
-    if (sel.has(g.home_team) && !sel.has(g.away_team)) set.add(g.away_team)
-    if (sel.has(g.away_team) && !sel.has(g.home_team)) set.add(g.home_team)
-  }
-  return set
-})
+function isSelected(d: string, abbr: string) {
+  return selectedKeys.value.has(pickKey(d, abbr))
+}
+
+function isOpponentLocked(g: WeekGame, abbr: string) {
+  const opp = g.home_team === abbr ? g.away_team : g.home_team
+  return isSelected(g.game_date, opp) && !isSelected(g.game_date, abbr)
+}
 
 const gamesByDate = computed(() => {
   const map = new Map<string, WeekGame[]>()
@@ -116,7 +123,7 @@ async function loadBoard() {
     games.value = res.games ?? []
     standings.value = res.standings ?? []
     const mine = standings.value.find((s) => s.team_id === lg.team?.id)
-    mySelected.value = (mine?.picks ?? []).map((p) => p.nba_team)
+    mySelected.value = (mine?.picks ?? []).map((p) => ({ pick_date: p.pick_date, nba_team: p.nba_team }))
   } catch (e) {
     error.value = errMsg(e)
   } finally {
@@ -134,32 +141,32 @@ function shiftWeek(delta: number) {
   loadBoard()
 }
 
-function toggleTeam(abbr: string) {
+function togglePick(g: WeekGame, abbr: string) {
   if (!canEdit.value) return
   error.value = ''
   notice.value = ''
-  if (mySelected.value.includes(abbr)) {
-    if (lockedSet.value.has(abbr)) {
-      error.value = `${abbr} 本週比賽已開打，無法移除。`
+  const key = pickKey(g.game_date, abbr)
+  if (selectedKeys.value.has(key)) {
+    if (lockedSet.value.has(key)) {
+      error.value = `${abbr}（${fmtDay(g.game_date)}）比賽已開打，無法移除。`
       return
     }
-    mySelected.value = mySelected.value.filter((x) => x !== abbr)
+    mySelected.value = mySelected.value.filter((p) => pickKey(p.pick_date, p.nba_team) !== key)
     return
   }
-  if (lockedOpponents.value.has(abbr)) {
-    error.value = `你已選擇 ${abbr} 的對手，同一組對戰只能選其中一邊。`
+  if (isOpponentLocked(g, abbr)) {
+    error.value = `你已選擇當日 ${abbr} 的對手，同一場對戰只能選其中一邊。`
     return
   }
-  const info = teamInfoMap.value.get(abbr)
-  if (info?.locked_today) {
-    error.value = `${abbr} 今日比賽已開打，無法新選。`
+  if (g.locked) {
+    error.value = `${abbr}（${fmtDay(g.game_date)}）比賽已開打，無法新選。`
     return
   }
   if (mySelected.value.length >= limit.value) {
-    error.value = `每週最多只能預測 ${limit.value} 支球隊，請先移除一隊。`
+    error.value = `每週最多只能預測 ${limit.value} 場，請先移除一個選擇。`
     return
   }
-  mySelected.value = [...mySelected.value, abbr]
+  mySelected.value = [...mySelected.value, { pick_date: g.game_date, nba_team: abbr }]
 }
 
 async function savePicks() {
@@ -171,7 +178,7 @@ async function savePicks() {
     const { error: e } = await supabase.rpc('save_team_picks', {
       p_team_id: lg.team.id,
       p_week_start: weekStart.value,
-      p_nba_teams: mySelected.value,
+      p_picks: mySelected.value,
     })
     if (e) throw e
     notice.value = '預測已儲存！'
@@ -253,10 +260,11 @@ async function savePicks() {
               <div v-if="s.picks.length" class="flex flex-wrap gap-1">
                 <span
                   v-for="pk in s.picks"
-                  :key="pk.nba_team"
+                  :key="pickKey(pk.pick_date, pk.nba_team)"
                   class="inline-flex items-center gap-1 rounded bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-800"
                 >
                   {{ pk.nba_team }}
+                  <span class="text-[10px] text-gray-500">{{ fmtDay(pk.pick_date) }}</span>
                   <span class="text-brand">{{ pk.wins }}W-{{ pk.losses ?? 0 }}L</span>
                   <span v-if="pk.locked" title="已開打鎖定">🔒</span>
                 </span>
@@ -281,15 +289,15 @@ async function savePicks() {
     <section v-if="canEdit" class="space-y-2 rounded border border-gray-300 bg-white p-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs font-bold text-gray-800">
-          本週選擇（{{ mySelected.length }} / {{ limit }} 隊）：
+          本週選擇（{{ mySelected.length }} / {{ limit }} 場）：
           <span v-if="!mySelected.length" class="font-normal text-gray-400">請從下方點選看好的球隊</span>
-          <span v-else class="ml-1 inline-flex gap-1">
+          <span v-else class="ml-1 inline-flex flex-wrap gap-1">
             <span
-              v-for="abbr in mySelected"
-              :key="abbr"
+              v-for="pk in mySelected"
+              :key="pickKey(pk.pick_date, pk.nba_team)"
               class="rounded bg-brand px-2 py-0.5 text-[11px] font-bold text-white"
             >
-              {{ abbr }}
+              {{ pk.nba_team }} ({{ fmtDay(pk.pick_date) }})
             </span>
           </span>
         </span>
@@ -312,18 +320,18 @@ async function savePicks() {
                 type="button"
                 class="flex flex-1 flex-col items-center rounded border px-1.5 py-1 transition"
                 :class="
-                  mySelected.includes(g.away_team)
+                  isSelected(g.game_date, g.away_team)
                     ? 'border-brand bg-purple-50 text-brand ring-1 ring-brand'
-                    : g.locked || lockedOpponents.has(g.away_team) || teamInfoMap.get(g.away_team)?.locked_today
+                    : g.locked || isOpponentLocked(g, g.away_team)
                       ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400'
                       : 'border-gray-200 bg-white text-gray-800 hover:border-brand'
                 "
-                :disabled="!mySelected.includes(g.away_team) && (g.locked || lockedOpponents.has(g.away_team) || teamInfoMap.get(g.away_team)?.locked_today)"
-                @click="toggleTeam(g.away_team)"
+                :disabled="!isSelected(g.game_date, g.away_team) && (g.locked || isOpponentLocked(g, g.away_team))"
+                @click="togglePick(g, g.away_team)"
               >
                 <span class="font-bold">
                   {{ g.away_team }}
-                  <span v-if="lockedSet.has(g.away_team) || lockedOpponents.has(g.away_team)" class="text-[10px]">🔒</span>
+                  <span v-if="lockedSet.has(pickKey(g.game_date, g.away_team)) || isOpponentLocked(g, g.away_team)" class="text-[10px]">🔒</span>
                 </span>
                 <span class="text-[10px] text-gray-500">
                   客 · 本週{{ teamInfoMap.get(g.away_team)?.total_games ?? 0 }}場
@@ -347,18 +355,18 @@ async function savePicks() {
                 type="button"
                 class="flex flex-1 flex-col items-center rounded border px-1.5 py-1 transition"
                 :class="
-                  mySelected.includes(g.home_team)
+                  isSelected(g.game_date, g.home_team)
                     ? 'border-brand bg-purple-50 text-brand ring-1 ring-brand'
-                    : g.locked || lockedOpponents.has(g.home_team) || teamInfoMap.get(g.home_team)?.locked_today
+                    : g.locked || isOpponentLocked(g, g.home_team)
                       ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400'
                       : 'border-gray-200 bg-white text-gray-800 hover:border-brand'
                 "
-                :disabled="!mySelected.includes(g.home_team) && (g.locked || lockedOpponents.has(g.home_team) || teamInfoMap.get(g.home_team)?.locked_today)"
-                @click="toggleTeam(g.home_team)"
+                :disabled="!isSelected(g.game_date, g.home_team) && (g.locked || isOpponentLocked(g, g.home_team))"
+                @click="togglePick(g, g.home_team)"
               >
                 <span class="font-bold">
                   {{ g.home_team }}
-                  <span v-if="lockedSet.has(g.home_team) || lockedOpponents.has(g.home_team)" class="text-[10px]">🔒</span>
+                  <span v-if="lockedSet.has(pickKey(g.game_date, g.home_team)) || isOpponentLocked(g, g.home_team)" class="text-[10px]">🔒</span>
                 </span>
                 <span class="text-[10px] text-gray-500">
                   主 · 本週{{ teamInfoMap.get(g.home_team)?.total_games ?? 0 }}場

@@ -30,24 +30,12 @@ interface ActivityGroup {
   items: RawTx[]
 }
 
-interface PickemStandingRow {
-  team_id: string
-  team_name: string
-  week_wins: number
-  week_losses: number
-  total_wins: number
-  total_losses: number
-  picks: { nba_team: string; wins: number; losses?: number; locked: boolean }[]
-}
-
 const lg = useLeagueStore()
 const rows = ref<StandingRow[]>([])
-const pickemRows = ref<PickemStandingRow[]>([])
 const txs = ref<RawTx[]>([])
 const loading = ref(false)
 const error = ref('')
 const mobileTab = ref<'standings' | 'activity'>('standings')
-const isPickem = computed(() => lg.league?.game_mode === 'pickem')
 
 const feed = computed<ActivityGroup[]>(() => {
   const map = new Map<string, RawTx[]>()
@@ -69,12 +57,6 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    if (isPickem.value) {
-      const { data, error: e } = await supabase.rpc('get_pickem_board', { p_league_id: lg.league.id })
-      if (e) throw e
-      pickemRows.value = ((data as { standings?: PickemStandingRow[] } | null)?.standings ?? []) as PickemStandingRow[]
-      return
-    }
     const [stRes, txRes] = await Promise.all([
       supabase.rpc('get_league_standings', { p_league_id: lg.league.id }),
       supabase
@@ -109,64 +91,6 @@ onMounted(load)
 
     <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>
 
-    <!-- 勝場預測：整季累計預測勝敗場戰績榜 -->
-    <section v-if="isPickem" class="space-y-2">
-      <h2 class="text-sm font-bold">整季預測戰績榜（累計勝敗場）</h2>
-      <div class="w-full overflow-x-auto rounded border border-gray-300 bg-white" :class="{ 'opacity-60': loading }">
-        <table class="tbl min-w-[520px]">
-          <thead>
-            <tr>
-              <th class="w-10 text-center">#</th>
-              <th class="text-left">隊伍</th>
-              <th class="text-left">本週預測球隊</th>
-              <th class="text-right">本週 W-L</th>
-              <th class="text-right">整季 W</th>
-              <th class="text-right">整季 L</th>
-              <th class="text-right">勝率</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(r, idx) in pickemRows"
-              :key="r.team_id"
-              :class="r.team_id === lg.team?.id ? 'bg-purple-50 font-semibold' : 'bg-white'"
-            >
-              <td class="stat !text-center">{{ idx + 1 }}</td>
-              <td>{{ r.team_name }}</td>
-              <td>
-                <div v-if="r.picks?.length" class="flex flex-wrap gap-1">
-                  <span
-                    v-for="pk in r.picks"
-                    :key="pk.nba_team"
-                    class="inline-flex items-center gap-1 rounded bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-800"
-                  >
-                    {{ pk.nba_team }}
-                    <span class="text-brand">{{ pk.wins }}W-{{ pk.losses ?? 0 }}L</span>
-                    <span v-if="pk.locked" title="已開打鎖定">🔒</span>
-                  </span>
-                </div>
-                <span v-else class="text-xs text-gray-400">尚未選擇</span>
-              </td>
-              <td class="stat">{{ r.week_wins }}-{{ r.week_losses ?? 0 }}</td>
-              <td class="stat font-bold text-brand">{{ r.total_wins }}</td>
-              <td class="stat">{{ r.total_losses ?? 0 }}</td>
-              <td class="stat">
-                {{
-                  r.total_wins + (r.total_losses ?? 0) > 0
-                    ? (r.total_wins / (r.total_wins + (r.total_losses ?? 0))).toFixed(3).replace(/^0/, '')
-                    : '.000'
-                }}
-              </td>
-            </tr>
-            <tr v-if="!pickemRows.length && !loading">
-              <td colspan="7" class="py-6 text-center text-gray-500">尚無戰績資料。</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <template v-else>
     <!-- 手機版分頁切換（免往下滑） -->
     <div class="flex overflow-hidden rounded border border-gray-300 bg-white text-xs md:hidden">
       <button
@@ -274,6 +198,5 @@ onMounted(load)
         </div>
       </section>
     </div>
-    </template>
   </div>
 </template>

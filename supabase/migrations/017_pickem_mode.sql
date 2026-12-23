@@ -14,8 +14,11 @@ create table if not exists public.team_picks (
   pick_date date not null default public.nba_today(),
   nba_team text not null,
   created_at timestamptz not null default now(),
-  unique (team_id, week_start, nba_team)
+  unique (team_id, week_start, pick_date, nba_team)
 );
+alter table public.team_picks drop constraint if exists team_picks_team_id_week_start_nba_team_key;
+alter table public.team_picks drop constraint if exists team_picks_team_week_date_team_key;
+alter table public.team_picks add constraint team_picks_team_week_date_team_key unique (team_id, week_start, pick_date, nba_team);
 create index if not exists team_picks_league_week_idx on public.team_picks (league_id, week_start);
 
 alter table public.team_picks enable row level security;
@@ -155,11 +158,12 @@ begin
   return jsonb_build_object('league_id', v_league.id, 'team_id', v_tid);
 end $$;
 
--- Save weekly NBA team picks (up to 2 teams/week; locked once a team's game on/after pick_date starts)
+-- Save weekly NBA team picks (per game_date + nba_team; locked only for that specific date's game)
+drop function if exists public.save_team_picks(uuid, date, text[]);
 create or replace function public.save_team_picks(
   p_team_id uuid,
   p_week_start date,
-  p_nba_teams text[]
+  p_picks jsonb
 ) returns void
 language plpgsql security definer set search_path = public as $$
 declare
@@ -169,9 +173,9 @@ declare
   v_today    date := public.nba_today();
   v_cur_ws   date := date_trunc('week', public.nba_today()::timestamp)::date;
   v_wend     date := p_week_start + 6;
-  v_clean    text[];
+  v_cnt      int;
   v_old      record;
-  v_abbr     text;
+  v_new      record;
 begin
   if v_uid is null then raise exception 'UNAUTHENTICATED' using errcode = '28000'; end if;
   select * into v_team from public.teams where id = p_team_id for update;
@@ -183,24 +187,33 @@ begin
   if coalesce((to_jsonb(v_league)->>'is_archived')::boolean, false) then raise exception 'LEAGUE_ARCHIVED' using errcode = 'P0001'; end if;
   if p_week_start < v_cur_ws then raise exception 'DATE_NOT_EDITABLE' using errcode = 'P0001'; end if;
 
-  select coalesce(array_agg(distinct upper(trim(x))), array[]::text[])
-  into v_clean
-  from unnest(coalesce(p_nba_teams, array[]::text[])) x
-  where nullif(trim(x), '') is not null;
+  create temp table _new_picks (
+    pick_date date not null,
+    nba_team text not null
+  ) on commit drop;
 
-  if cardinality(v_clean) > coalesce(v_league.weekly_transaction_limit, 2) then
+  insert into _new_picks (pick_date, nba_team)
+  select distinct x.pick_date, upper(trim(x.nba_team))
+  from jsonb_to_recordset(coalesce(p_picks, '[]'::jsonb)) as x(pick_date date, nba_team text)
+  where x.pick_date between p_week_start and v_wend
+    and nullif(trim(x.nba_team), '') is not null;
+
+  select count(*) into v_cnt from _new_picks;
+  if v_cnt > coalesce(v_league.weekly_transaction_limit, 2) then
     raise exception 'WEEKLY_LIMIT_REACHED' using errcode = 'P0001';
   end if;
 
-  -- Existing picks whose game already started on/after their pick_date cannot be removed
+  -- Existing picks whose game on that specific pick_date already started cannot be removed
   for v_old in
-    select tp.nba_team, tp.pick_date
+    select tp.pick_date, tp.nba_team
     from public.team_picks tp
     where tp.team_id = p_team_id and tp.week_start = p_week_start
   loop
-    if not (v_old.nba_team = any(v_clean)) and exists (
+    if not exists (
+      select 1 from _new_picks np where np.pick_date = v_old.pick_date and np.nba_team = v_old.nba_team
+    ) and exists (
       select 1 from public.nba_games g
-      where g.game_date between greatest(p_week_start, v_old.pick_date) and v_wend
+      where g.game_date = v_old.pick_date
         and (g.home_team = v_old.nba_team or g.away_team = v_old.nba_team)
         and g.start_time_utc <= now()
     ) then
@@ -208,35 +221,43 @@ begin
     end if;
   end loop;
 
-  -- Newly added teams cannot have a game starting already today
-  foreach v_abbr in array v_clean loop
-    if not exists (
+  -- Newly added picks cannot be for a game that already started
+  for v_new in
+    select np.pick_date, np.nba_team
+    from _new_picks np
+    where not exists (
       select 1 from public.team_picks tp
-      where tp.team_id = p_team_id and tp.week_start = p_week_start and tp.nba_team = v_abbr
-    ) and exists (
+      where tp.team_id = p_team_id
+        and tp.week_start = p_week_start
+        and tp.pick_date = np.pick_date
+        and tp.nba_team = np.nba_team
+    )
+  loop
+    if v_new.pick_date < v_today or exists (
       select 1 from public.nba_games g
-      where g.game_date = v_today
-        and (g.home_team = v_abbr or g.away_team = v_abbr)
+      where g.game_date = v_new.pick_date
+        and (g.home_team = v_new.nba_team or g.away_team = v_new.nba_team)
         and g.start_time_utc <= now()
     ) then
       raise exception 'ADD_PLAYER_LOCKED' using errcode = 'P0001';
     end if;
   end loop;
 
-  delete from public.team_picks
-  where team_id = p_team_id
-    and week_start = p_week_start
-    and not (nba_team = any(v_clean));
+  delete from public.team_picks tp
+  where tp.team_id = p_team_id
+    and tp.week_start = p_week_start
+    and not exists (
+      select 1 from _new_picks np where np.pick_date = tp.pick_date and np.nba_team = tp.nba_team
+    );
 
-  foreach v_abbr in array v_clean loop
-    insert into public.team_picks (league_id, team_id, week_start, pick_date, nba_team)
-    values (v_team.league_id, p_team_id, p_week_start, greatest(v_today, p_week_start), v_abbr)
-    on conflict (team_id, week_start, nba_team) do nothing;
-  end loop;
+  insert into public.team_picks (league_id, team_id, week_start, pick_date, nba_team)
+  select v_team.league_id, p_team_id, p_week_start, np.pick_date, np.nba_team
+  from _new_picks np
+  on conflict (team_id, week_start, pick_date, nba_team) do nothing;
 end $$;
 
-revoke all on function public.save_team_picks(uuid, date, text[]) from public, anon;
-grant execute on function public.save_team_picks(uuid, date, text[]) to authenticated;
+revoke all on function public.save_team_picks(uuid, date, jsonb) from public, anon;
+grant execute on function public.save_team_picks(uuid, date, jsonb) to authenticated;
 
 -- Pick'em board: weekly NBA team schedule/wins + league standings
 create or replace function public.get_pickem_board(
@@ -376,7 +397,7 @@ begin
       )::int as losses
     from public.team_picks tp
     left join final_scores g
-      on g.game_date between greatest(tp.week_start, tp.pick_date) and (tp.week_start + 6)
+      on g.game_date = tp.pick_date
      and (g.home_team = tp.nba_team or g.away_team = tp.nba_team)
     where tp.league_id = p_league_id
     group by tp.team_id, tp.week_start, tp.nba_team, tp.pick_date
@@ -392,12 +413,12 @@ begin
           'losses', pw.losses,
           'locked', exists (
             select 1 from public.nba_games g
-            where g.game_date between greatest(pw.week_start, pw.pick_date) and (pw.week_start + 6)
+            where g.game_date = pw.pick_date
               and (g.home_team = pw.nba_team or g.away_team = pw.nba_team)
               and g.start_time_utc <= now()
           )
         )
-        order by pw.nba_team
+        order by pw.pick_date, pw.nba_team
       ) as picks,
       sum(pw.wins)::int as week_wins,
       sum(pw.losses)::int as week_losses
