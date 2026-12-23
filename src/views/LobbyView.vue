@@ -33,7 +33,7 @@ function selectGameMode(mode: 'standard' | 'sprint' | 'salary_cap' | 'pickem') {
     weeklyLimit.value = 0
   } else if (mode === 'pickem') {
     draftRounds.value = 1
-    weeklyLimit.value = 2
+    weeklyLimit.value = 4
   } else {
     draftRounds.value = 12
     weeklyLimit.value = 7
@@ -338,7 +338,7 @@ async function confirmLeaveLeague() {
             <p class="mt-1 text-[11px] text-gray-500">
               {{
                 gameMode === 'pickem'
-                  ? '每週挑選看好的 NBA 球隊（可撞隊），累計勝場數一路比到季後賽！'
+                  ? '每週挑選看好的 NBA 比賽（可撞隊、同場互斥），累計勝場數一路比到季後賽！'
                   : gameMode === 'salary_cap'
                     ? '免選秀、先搶先贏 1 週對戰，用 $100 預算挑滿 6 名先發。'
                     : gameMode === 'sprint'
@@ -355,13 +355,21 @@ async function confirmLeaveLeague() {
             <label class="mb-1 block text-xs font-medium text-gray-600">你的隊伍名稱</label>
             <input v-model="teamNameCreate" required placeholder="例如：台北暴龍" class="w-full rounded border border-gray-300 px-3 py-1.5 text-sm" />
           </div>
-          <div class="grid gap-2" :class="gameMode === 'salary_cap' ? 'grid-cols-2' : gameMode === 'pickem' ? 'grid-cols-1' : 'grid-cols-3'">
+          <div class="grid gap-2" :class="gameMode === 'salary_cap' || gameMode === 'pickem' ? 'grid-cols-2' : 'grid-cols-3'">
             <div>
               <label class="mb-1 block text-xs font-medium text-gray-600">人數上限</label>
               <select v-model.number="maxTeams" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
                 <option :value="2">2 人 (1v1)</option>
                 <option :value="3">3 人</option>
                 <option :value="4">4 人</option>
+              </select>
+            </div>
+            <div v-if="gameMode === 'pickem'">
+              <label class="mb-1 block text-xs font-medium text-gray-600">每週預測上限</label>
+              <select v-model.number="weeklyLimit" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
+                <option :value="3">3 場</option>
+                <option :value="4">4 場（推薦）</option>
+                <option :value="5">5 場</option>
               </select>
             </div>
             <div v-if="gameMode === 'salary_cap'">

@@ -196,7 +196,7 @@ async function savePicks() {
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
         <p class="text-xs text-gray-500">
-          每週挑最多 {{ limit }} 支看好的 NBA 球隊（可撞隊），自選定日起該隊每贏 1 場即得 1 勝場，一路累計至季後賽！
+          每週挑最多 {{ limit }} 場看好的 NBA 比賽（可撞隊、同場僅能選一邊），該隊獲勝即得 1 勝場，一路累計至季後賽！
         </p>
       </div>
       <div class="flex items-center gap-2">

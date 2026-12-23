@@ -78,7 +78,7 @@ begin
     v_season_end := v_ws + 180;
     v_slots := '{}'::jsonb;
     v_roster_max := 0;
-    v_weekly_limit := 2;
+    v_weekly_limit := greatest(1, least(coalesce(p_weekly_limit, 4), 7));
     v_draft_status := 'completed';
     v_rounds := 1;
   else
@@ -466,5 +466,10 @@ end $$;
 
 revoke all on function public.get_pickem_board(uuid, date) from public, anon;
 grant execute on function public.get_pickem_board(uuid, date) to authenticated;
+
+-- Upgrade existing pickem leagues from 2/week to 4/week for per-game picking
+update public.leagues
+set weekly_transaction_limit = 4
+where game_mode = 'pickem' and weekly_transaction_limit = 2;
 
 notify pgrst, 'reload schema';
