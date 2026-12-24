@@ -278,6 +278,7 @@ async function savePicks() {
             <th class="w-12 text-center">名次</th>
             <th class="text-left">玩家隊伍</th>
             <th class="text-left">本週預測球隊</th>
+            <th class="text-right">剩餘次數</th>
             <th class="text-right">本週勝-敗</th>
             <th class="text-right">整季勝-敗</th>
             <th class="text-right">勝率</th>
@@ -303,6 +304,7 @@ async function savePicks() {
               </div>
               <span v-else class="text-xs text-gray-400">尚未選擇</span>
             </td>
+            <td class="stat font-semibold text-gray-700">{{ Math.max(0, limit - s.picks.length) }} 場</td>
             <td class="stat font-semibold">{{ s.week_wins }}-{{ s.week_losses ?? 0 }}</td>
             <td class="stat font-bold text-brand">{{ s.total_wins }}-{{ s.total_losses ?? 0 }}</td>
             <td class="stat">
@@ -319,20 +321,33 @@ async function savePicks() {
 
     <!-- 本週我的選擇 + NBA 球隊清單 -->
     <section v-if="canEdit" class="space-y-2 rounded border border-gray-300 bg-white p-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="text-xs font-bold text-gray-800">
-          本週選擇（{{ mySelected.length }} / {{ limit }} 場）：
-          <span v-if="!mySelected.length" class="font-normal text-gray-400">請從下方點選看好的球隊</span>
-          <span v-else class="ml-1 inline-flex flex-wrap gap-1">
-            <span
-              v-for="pk in mySelected"
-              :key="pickKey(pk.pick_date, pk.nba_team)"
-              class="rounded bg-brand px-2 py-0.5 text-[11px] font-bold text-white"
-            >
-              {{ pk.nba_team }} ({{ fmtDay(pk.pick_date) }})
-            </span>
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-gray-800 whitespace-nowrap">
+            本週選擇（{{ mySelected.length }} / {{ limit }} 場）
           </span>
-        </span>
+          <span
+            class="shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-bold"
+            :class="
+              limit - mySelected.length > 0
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                : 'border-gray-300 bg-gray-100 text-gray-600'
+            "
+          >
+            <span class="sm:hidden">剩餘 {{ Math.max(0, limit - mySelected.length) }} 場</span>
+            <span class="hidden sm:inline">剩餘預測場次：{{ Math.max(0, limit - mySelected.length) }} 場</span>
+          </span>
+        </div>
+        <div v-if="!mySelected.length" class="text-[11px] text-gray-400">請從下方點選看好的球隊</div>
+        <div v-else class="flex flex-wrap gap-1">
+          <span
+            v-for="pk in mySelected"
+            :key="pickKey(pk.pick_date, pk.nba_team)"
+            class="rounded bg-brand px-2 py-0.5 text-[11px] font-bold text-white"
+          >
+            {{ pk.nba_team }} ({{ fmtDay(pk.pick_date) }})
+          </span>
+        </div>
       </div>
 
       <div v-if="!gamesByDate.length" class="py-4 text-center text-xs text-gray-400">
