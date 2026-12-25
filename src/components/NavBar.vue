@@ -11,17 +11,17 @@ const league = useLeagueStore()
 const route = useRoute()
 const router = useRouter()
 const showGuide = ref(false)
+const guideSeen = ref(!!localStorage.getItem(GUIDE_KEY))
 
-watch(
-  () => auth.user,
-  (u) => {
-    if (u && !localStorage.getItem(GUIDE_KEY)) showGuide.value = true
-  },
-  { immediate: true },
-)
+function openGuide() {
+  localStorage.setItem(GUIDE_KEY, '1')
+  guideSeen.value = true
+  showGuide.value = true
+}
 
 function closeGuide() {
   localStorage.setItem(GUIDE_KEY, '1')
+  guideSeen.value = true
   showGuide.value = false
 }
 
@@ -123,11 +123,20 @@ async function logout() {
         </span>
         <button
           type="button"
-          class="rounded border border-gray-600 px-2 py-1 text-gray-200 hover:bg-gray-700"
-          @click="showGuide = true"
+          class="relative rounded border px-2 py-1 transition"
+          :class="
+            !guideSeen
+              ? 'animate-pulse border-amber-400 bg-amber-500/20 font-semibold text-amber-200 hover:bg-amber-500/30'
+              : 'border-gray-600 text-gray-200 hover:bg-gray-700'
+          "
+          @click="openGuide"
         >
           <span class="sm:hidden">？</span>
           <span class="hidden sm:inline">？新手導覽</span>
+          <span v-if="!guideSeen" class="absolute -right-1 -top-1 flex h-2.5 w-2.5">
+            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+            <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-400"></span>
+          </span>
         </button>
         <button class="rounded border border-gray-600 px-2 py-1 hover:bg-gray-700" @click="logout">登出</button>
       </div>
