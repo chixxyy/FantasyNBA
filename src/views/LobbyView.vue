@@ -238,7 +238,7 @@ async function confirmLeaveLeague() {
               }}
             </span>
             <button class="btn-primary !py-1.5" @click="enterTeam(e.team.id, e.league.draft_status, e.league.game_mode)">
-              {{ e.team.id === lg.team?.id ? '進入' : '切換並進入' }}
+              {{ e.team.id === lg.team?.id ? '進入' : '切換' }}
             </button>
             <button
               v-if="e.league.commissioner_id === auth.user?.id && !e.league.is_archived && e.league.draft_status === 'completed'"
