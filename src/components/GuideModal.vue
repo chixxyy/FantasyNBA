@@ -228,7 +228,7 @@ const categories: GuideCategory[] = [
   },
   {
     id: 'pickem',
-    tab: '勝場預測',
+    tab: '預測模式',
     icon: '🎯',
     badgeCls: 'bg-rose-100 text-rose-700',
     tabActiveCls: 'border-rose-500 bg-rose-50 text-rose-700',
