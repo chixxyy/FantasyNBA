@@ -331,20 +331,9 @@ async function confirmLeaveLeague() {
                 :class="gameMode === 'pickem' ? 'border-brand bg-brand text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'"
                 @click="selectGameMode('pickem')"
               >
-                勝場
+                預測
               </button>
             </div>
-            <p class="mt-1 text-[11px] text-gray-500">
-              {{
-                gameMode === 'pickem'
-                  ? '每週挑選看好的 NBA 比賽（可撞隊、同場互斥），累計勝場數一路比到季後賽！'
-                  : gameMode === 'salary_cap'
-                    ? '免選秀、先搶先贏 1 週對戰，用 $100 預算挑滿 6 名先發。'
-                    : gameMode === 'sprint'
-                      ? '只打本週 1 週（6 先發 + 1 板凳），快速選秀打完即結算。'
-                      : '完整多週對戰（10 先發 + 4 板凳 + 2 傷兵）。'
-              }}
-            </p>
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">聯盟名稱</label>
