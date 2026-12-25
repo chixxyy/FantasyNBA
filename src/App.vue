@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import NavBar from '@/components/NavBar.vue'
 import PlayerModal from '@/components/PlayerModal.vue'
+import QuickHub from '@/components/QuickHub.vue'
 </script>
 
 <template>
@@ -9,4 +10,5 @@ import PlayerModal from '@/components/PlayerModal.vue'
     <RouterView />
   </main>
   <PlayerModal />
+  <QuickHub />
 </template>
