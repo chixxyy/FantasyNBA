@@ -585,7 +585,7 @@ onUnmounted(() => {
                 "
               >
                 <span class="font-bold">{{ CATS.find((x) => x.key === c.key)?.label ?? c.key }}</span>
-                <span>{{ fmtStat(c.key as never, c.l) }}:{{ fmtStat(c.key as never, c.r) }}</span>
+                <span>{{ fmtStat(c.key as never, c.l, 'total') }}:{{ fmtStat(c.key as never, c.r, 'total') }}</span>
               </div>
             </div>
           </div>
