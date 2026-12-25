@@ -406,14 +406,6 @@ async function saveLineup() {
 <template>
   <div class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <p class="text-xs text-gray-500">
-          免選秀、先搶先贏 ${{ cap }} 預算內選滿 6 人，限 <b>S 級($28+) 1 名</b>、<b>A 級($21–$27) {{ aLimit }} 名</b>（每多賺 $10 解鎖 +1 A 級），本週限換 <b>{{ swapLimit }}</b> 人次。
-          <span v-if="lg.league?.active_teams_only" class="ml-1 rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-brand">
-            🏆 僅限近期有賽程／未淘汰球隊
-          </span>
-        </p>
-      </div>
       <div class="flex flex-wrap items-center gap-2">
         <div class="flex items-center gap-1.5 rounded border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold">
           <span :class="sCount > 1 ? 'text-red-600' : 'text-amber-700'">S級 {{ sCount }}/1</span>
@@ -428,16 +420,22 @@ async function saveLineup() {
         >
           剩餘預算：${{ remaining }} / ${{ cap }}
         </div>
-        <button
-          v-if="!lg.league?.is_archived"
-          type="button"
-          class="btn-primary !py-1.5"
-          :disabled="saving || remaining < 0 || tierError"
-          @click="saveLineup"
+        <span
+          v-if="lg.league?.active_teams_only"
+          class="rounded bg-purple-100 px-2 py-1 text-[10px] font-semibold text-brand"
         >
-          {{ saving ? '儲存中...' : '儲存陣容' }}
-        </button>
+          🏆 僅限近期有賽程球隊
+        </span>
       </div>
+      <button
+        v-if="!lg.league?.is_archived"
+        type="button"
+        class="btn-primary !py-1.5 ml-auto"
+        :disabled="saving || remaining < 0 || tierError"
+        @click="saveLineup"
+      >
+        {{ saving ? '儲存中...' : '儲存陣容' }}
+      </button>
     </div>
 
     <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>

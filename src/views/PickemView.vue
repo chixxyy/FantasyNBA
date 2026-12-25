@@ -224,44 +224,37 @@ async function savePicks() {
 
 <template>
   <div class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <p class="text-xs text-gray-500">
-          每週挑最多 {{ limit }} 場看好的 NBA 比賽（可撞隊、同場僅能選一邊），該隊獲勝即得 1 勝場，一路累計至季後賽！
-        </p>
-      </div>
-      <div class="flex items-center gap-2">
-        <div class="inline-flex items-center overflow-hidden rounded border border-gray-300 bg-white text-xs">
-          <button
-            type="button"
-            class="px-2.5 py-1.5 hover:bg-gray-100 disabled:opacity-40"
-            :disabled="weekStart <= minWeekStart"
-            @click="shiftWeek(-1)"
-          >
-            ‹
-          </button>
-          <span class="border-x border-gray-300 px-2.5 py-1.5 font-medium tabular-nums">
-            {{ fmtDay(weekStart) }} – {{ fmtDay(weekEnd) }}
-          </span>
-          <button
-            type="button"
-            class="px-2.5 py-1.5 hover:bg-gray-100 disabled:opacity-40"
-            :disabled="weekStart >= maxWeekStart"
-            @click="shiftWeek(1)"
-          >
-            ›
-          </button>
-        </div>
+    <div class="flex items-center justify-between gap-2">
+      <div class="inline-flex items-center overflow-hidden rounded border border-gray-300 bg-white text-xs">
         <button
-          v-if="canEdit"
           type="button"
-          class="btn-primary !py-1.5"
-          :disabled="saving || loading"
-          @click="savePicks"
+          class="px-2.5 py-1.5 hover:bg-gray-100 disabled:opacity-40"
+          :disabled="weekStart <= minWeekStart"
+          @click="shiftWeek(-1)"
         >
-          {{ saving ? '儲存中...' : '儲存預測' }}
+          ‹
+        </button>
+        <span class="border-x border-gray-300 px-2.5 py-1.5 font-medium tabular-nums">
+          {{ fmtDay(weekStart) }} – {{ fmtDay(weekEnd) }}
+        </span>
+        <button
+          type="button"
+          class="px-2.5 py-1.5 hover:bg-gray-100 disabled:opacity-40"
+          :disabled="weekStart >= maxWeekStart"
+          @click="shiftWeek(1)"
+        >
+          ›
         </button>
       </div>
+      <button
+        v-if="canEdit"
+        type="button"
+        class="btn-primary !py-1.5 shrink-0"
+        :disabled="saving || loading"
+        @click="savePicks"
+      >
+        {{ saving ? '儲存中...' : '儲存預測' }}
+      </button>
     </div>
 
     <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>
