@@ -424,6 +424,13 @@ watch(
   { immediate: true },
 )
 
+watch(
+  () => lg.pendingTradesCount,
+  () => {
+    if (lg.league?.id && lg.team?.id) refreshSummary(true)
+  },
+)
+
 onMounted(() => {
   loadSavedPos()
   window.addEventListener('keydown', onKey)
