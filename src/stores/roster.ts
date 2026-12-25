@@ -59,7 +59,26 @@ export const useRosterStore = defineStore('roster', () => {
   const readOnly = computed(() => date.value < today.value || !!league.league?.is_archived)
   const draftReady = computed(() => league.league?.draft_status === 'completed')
 
-  const slotDefs = computed<SlotDef[]>(() => buildSlots(league.league?.roster_slots ?? DEFAULT_SLOTS))
+  const slotDefs = computed<SlotDef[]>(() => {
+    const base = buildSlots(league.league?.roster_slots ?? DEFAULT_SLOTS)
+    const keys = new Set(base.map((s) => s.key))
+    const extra = rows.value
+      .filter((r) => !keys.has(slotKey(r.slot, r.index)))
+      .map((r) => ({ slot: r.slot, index: r.index, key: slotKey(r.slot, r.index) }))
+      .sort((a, b) => a.index - b.index)
+    if (!extra.length) return base
+    let lastBn = -1
+    for (let i = base.length - 1; i >= 0; i--) {
+      if (base[i].slot === 'BN') {
+        lastBn = i
+        break
+      }
+    }
+    if (lastBn >= 0) {
+      return [...base.slice(0, lastBn + 1), ...extra, ...base.slice(lastBn + 1)]
+    }
+    return [...base, ...extra]
+  })
   const rowByKey = computed(() => new Map(rows.value.map((r) => [slotKey(r.slot, r.index), r])))
   const selectedRow = computed(() => rows.value.find((r) => r.player.id === selectedId.value) ?? null)
 

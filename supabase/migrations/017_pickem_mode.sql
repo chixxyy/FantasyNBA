@@ -83,7 +83,7 @@ begin
     v_rounds := 1;
   else
     v_season_end := v_ws + 140;
-    v_slots := '{"PG":1,"SG":1,"SF":1,"PF":1,"C":1,"G":1,"F":1,"UTIL":3,"BN":4,"IL":2}'::jsonb;
+    v_slots := '{"PG":1,"SG":1,"SF":1,"PF":1,"C":1,"G":1,"F":1,"UTIL":3,"BN":3,"IL":2}'::jsonb;
     v_roster_max := 15;
   end if;
 

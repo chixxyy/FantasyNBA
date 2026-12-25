@@ -120,13 +120,15 @@ export function computeAutoLineup(
     usedSlots.add(s.key)
   }
 
-  // Remaining unlocked players: injured -> IL first, others -> BN -> leftover starter slots
-  const restPlayers = freeRows.filter((r) => !usedPlayers.has(r.player.id)).sort((a, b) => score(b) - score(a))
+  // Remaining unlocked players: injured -> IL (up to 2) -> BN -> leftover starter slots; then idle healthy -> BN -> starter
+  const restAll = freeRows.filter((r) => !usedPlayers.has(r.player.id))
+  const restInjured = restAll.filter((r) => !isHealthy(r.player)).sort((a, b) => score(b) - score(a))
+  const restIdle = restAll.filter((r) => isHealthy(r.player)).sort((a, b) => score(b) - score(a))
   const availStarter = starterSlots.filter((s) => !usedSlots.has(s.key))
   const availBn = [...bnSlots]
   const availIl = [...ilSlots]
 
-  for (const r of restPlayers) {
+  for (const r of [...restInjured, ...restIdle]) {
     let target: SlotDef | undefined
     if (!isHealthy(r.player) && availIl.length) {
       target = availIl.shift()
