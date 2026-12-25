@@ -619,8 +619,8 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Tab 3: 傷兵速報 -->
-        <div v-else class="space-y-1">
+        <!-- Tab 3: 傷兵速報（可視約 10 位，滑動瀏覽） -->
+        <div v-else class="max-h-[340px] space-y-1 overflow-y-auto pr-0.5">
           <div v-if="!injuries.length" class="py-6 text-center text-gray-400">目前無傷兵更新。</div>
           <button
             v-for="p in injuries"
