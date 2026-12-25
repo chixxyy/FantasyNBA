@@ -21,7 +21,6 @@ const maxTeams = ref(2)
 const draftRounds = ref(12)
 const weeklyLimit = ref(7)
 const capWeeks = ref<1 | 2>(1)
-const activeTeamsOnly = ref(false)
 
 function selectGameMode(mode: 'standard' | 'sprint' | 'salary_cap' | 'pickem') {
   gameMode.value = mode
@@ -63,7 +62,7 @@ async function createLeague() {
       p_weekly_limit: weeklyLimit.value,
       p_game_mode: gameMode.value,
       p_weeks: gameMode.value === 'salary_cap' ? capWeeks.value : 1,
-      p_active_teams_only: gameMode.value === 'salary_cap' ? activeTeamsOnly.value : false,
+      p_active_teams_only: false,
     })
     if (e) throw e
     const res = data as { team_id: string }
@@ -195,7 +194,7 @@ async function confirmLeaveLeague() {
               v-else-if="e.league.game_mode === 'salary_cap'"
               class="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800"
             >
-              薪資{{ e.league.active_teams_only ? '·季後賽池' : '' }}
+              薪資
             </span>
             <span
               v-else-if="e.league.game_mode === 'pickem'"
@@ -378,12 +377,6 @@ async function confirmLeaveLeague() {
                 <option :value="1">1 週快閃</option>
                 <option :value="2">2 週（季後賽單輪）</option>
               </select>
-            </div>
-            <div v-if="gameMode === 'salary_cap'" class="col-span-2">
-              <label class="flex cursor-pointer items-center gap-2 rounded border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700">
-                <input v-model="activeTeamsOnly" type="checkbox" class="rounded border-gray-300 text-brand" />
-                <span>僅限未淘汰／近期有賽程球隊（適合季後賽分輪制）</span>
-              </label>
             </div>
             <div v-if="gameMode === 'standard' || gameMode === 'sprint'">
               <label class="mb-1 block text-xs font-medium text-gray-600">選秀輪數</label>

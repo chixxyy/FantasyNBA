@@ -420,12 +420,6 @@ async function saveLineup() {
         >
           剩餘預算：${{ remaining }} / ${{ cap }}
         </div>
-        <span
-          v-if="lg.league?.active_teams_only"
-          class="rounded bg-purple-100 px-2 py-1 text-[10px] font-semibold text-brand"
-        >
-          🏆 僅限近期有賽程球隊
-        </span>
       </div>
       <button
         v-if="!lg.league?.is_archived"
