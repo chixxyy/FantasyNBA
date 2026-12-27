@@ -14,7 +14,7 @@ left join public.transactions tx
   on tx.team_id = t.id
  and tx.type = 'drop'
  and tx.game_date between l.season_start and l.season_end
-where t.name = '一個臭皮匠'        -- <== 改成要重置的隊名
+where t.name = '一個臭皮匠'
   and l.game_mode = 'salary_cap'
 group by t.id, t.name, l.name;
 
@@ -24,7 +24,7 @@ delete from public.transactions tx
 using public.teams t, public.leagues l
 where tx.team_id = t.id
   and l.id = t.league_id
-  and t.name = '一個臭皮匠'        -- <== 改成要重置的隊名
+  and t.name = '一個臭皮匠'
   and l.game_mode = 'salary_cap'
   and tx.type = 'drop'
   and tx.game_date between l.season_start and l.season_end;

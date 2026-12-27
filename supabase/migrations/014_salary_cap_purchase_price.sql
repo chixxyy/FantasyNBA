@@ -374,6 +374,14 @@ begin
     from unnest(v_removed) pid;
   end if;
 
+  insert into public.transactions (league_id, team_id, player_id, type, group_id, game_date)
+  select v_team.league_id, p_team_id, n.player_id, 'add', v_gid, v_today
+  from _sc_next n
+  where not exists (
+    select 1 from public.team_players tp
+    where tp.team_id = p_team_id and tp.player_id = n.player_id
+  );
+
   update public.teams set cap_bonus = coalesce(cap_bonus, 0) + coalesce(v_delta, 0) where id = p_team_id;
 
   perform set_config('app.bypass_roster_lock', '1', true);

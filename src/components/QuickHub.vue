@@ -52,6 +52,7 @@ let lastFetchedAt = 0
 let lastFetchedKey = ''
 
 const POS_KEY = 'fantasy_quickhub_pos_v1'
+const SEEN_KEY_PREFIX = 'fantasy_quickhub_seen_v1:'
 const BTN = 48
 const EDGE = 12
 const dragging = ref(false)
@@ -156,6 +157,34 @@ const pickemSummary = ref<{ rank: number; weekW: number; weekL: number; totalW: 
 
 const visible = computed(() => !!auth.user && !!lg.league && !!lg.team)
 const warnCount = computed(() => todos.value.filter((t) => t.level === 'warn').length)
+const todoSig = computed(() => todos.value.map((t) => `${t.teamId}:${t.level}:${t.text}`).join('|'))
+const seenSig = ref('')
+
+function loadSeenSig() {
+  const uid = auth.user?.id
+  if (!uid) {
+    seenSig.value = ''
+    return
+  }
+  try {
+    seenSig.value = localStorage.getItem(SEEN_KEY_PREFIX + uid) ?? ''
+  } catch {
+    seenSig.value = ''
+  }
+}
+
+function markSeen() {
+  seenSig.value = todoSig.value
+  const uid = auth.user?.id
+  if (!uid) return
+  try {
+    localStorage.setItem(SEEN_KEY_PREFIX + uid, seenSig.value)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const hasUnread = computed(() => todos.value.length > 0 && todoSig.value !== seenSig.value)
 
 async function refreshSummary(force = false) {
   const team = lg.team
@@ -388,6 +417,7 @@ async function refreshSummary(force = false) {
     injuries.value = rawInj
     lastFetchedAt = Date.now()
     lastFetchedKey = key
+    if (open.value) markSeen()
   } catch {
     // non-fatal widget refresh
   } finally {
@@ -397,7 +427,10 @@ async function refreshSummary(force = false) {
 
 function toggleOpen() {
   open.value = !open.value
-  if (open.value) refreshSummary()
+  if (open.value) {
+    markSeen()
+    refreshSummary()
+  }
 }
 
 function go(path: string, teamId?: string) {
@@ -419,6 +452,7 @@ function onKey(e: KeyboardEvent) {
 watch(
   () => [lg.league?.id, lg.team?.id] as const,
   ([lid, tid]) => {
+    loadSeenSig()
     if (lid && tid) refreshSummary()
   },
   { immediate: true },
@@ -682,11 +716,11 @@ onUnmounted(() => {
         <path d="M6 6l12 12M18 6L6 18" />
       </svg>
       <span
-        v-if="!open && (warnCount > 0 || todos.length > 0)"
+        v-if="!open && hasUnread"
         class="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white"
         :class="warnCount > 0 ? 'bg-red-600' : 'bg-amber-500'"
       >
-        {{ todos.length || warnCount }}
+        {{ todos.length }}
       </span>
     </button>
   </div>
