@@ -82,10 +82,11 @@ async function logout() {
 </script>
 
 <template>
-  <header class="sticky top-0 z-30 bg-nav text-white shadow-sm">
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-nav/95 text-white backdrop-blur-md">
     <div class="mx-auto flex max-w-[1200px] items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4 sm:py-0">
-      <span class="shrink-0 text-sm font-extrabold tracking-tight sm:py-3">
-        <span class="text-[#b388ff]">🏀</span> FANTASY NBA
+      <span class="flex shrink-0 items-center gap-1.5 text-sm font-black tracking-tight sm:py-3">
+        <span class="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-purple-700 text-xs text-white">🏀</span>
+        <span class="bg-gradient-to-r from-white via-slate-100 to-violet-200 bg-clip-text text-transparent">FANTASY NBA</span>
       </span>
 
       <!-- 桌面頂部導覽列 -->
@@ -94,8 +95,8 @@ async function logout() {
           v-for="l in links"
           :key="l.to"
           :to="l.to"
-          class="flex items-center gap-1.5 whitespace-nowrap border-b-[3px] border-transparent px-3 py-3 text-sm font-medium text-gray-300 hover:text-white"
-          active-class="!border-[#b388ff] !text-white"
+          class="flex items-center gap-1.5 whitespace-nowrap border-b-[3px] border-transparent px-3 py-3 text-sm font-medium text-slate-300 transition-colors hover:text-white"
+          active-class="!border-violet-400 !text-white !font-semibold"
         >
           <span>{{ l.full }}</span>
           <span
@@ -147,7 +148,7 @@ async function logout() {
   <!-- 手機底部固定列：登入後為 Tab Bar，未登入為聯絡開發者提示 -->
   <nav
     v-if="auth.user"
-    class="fixed inset-x-0 bottom-0 z-30 flex w-full border-t border-gray-200 bg-white sm:hidden"
+    class="fixed inset-x-0 bottom-0 z-30 flex w-full border-t border-slate-200/80 bg-white/95 backdrop-blur-md sm:hidden"
   >
     <RouterLink
       v-for="l in links"

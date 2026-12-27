@@ -1,9 +1,9 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-nav: #1d1d1f;
-  --color-brand: #6001d2;
-  --color-lead: #dcf5df;
+  --color-nav: #11131a;
+  --color-brand: #6d28d9;
+  --color-lead: #dcfce7;
 }
 
 html,
@@ -13,7 +13,9 @@ body {
 }
 
 body {
-  @apply bg-gray-100 text-gray-900 antialiased;
+  background-color: #f3f4f8;
+  background-image: radial-gradient(ellipse 80% 45% at 50% -10%, rgba(109, 40, 217, 0.08), transparent);
+  @apply text-slate-900 antialiased;
   font-family: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -29,21 +31,24 @@ body {
   @apply w-full border-separate border-spacing-0 text-xs sm:text-[13px];
 }
 .tbl th {
-  @apply bg-gray-100 px-1.5 py-1.5 text-[10px] sm:px-2 sm:text-[11px] font-semibold uppercase tracking-wide text-gray-600 border-b border-gray-300 whitespace-nowrap;
+  @apply bg-slate-50/90 px-2 py-2 text-[10px] sm:px-2.5 sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200 whitespace-nowrap;
 }
 .tbl td {
-  @apply px-1.5 py-1 sm:px-2 sm:py-1.5 border-b border-gray-200 whitespace-nowrap;
+  @apply px-2 py-1.5 sm:px-2.5 sm:py-2 border-b border-slate-100 whitespace-nowrap;
+}
+.tbl tbody tr:last-child td {
+  @apply border-b-0;
 }
 
 .btn-primary {
-  @apply inline-flex items-center justify-center rounded border px-3 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-brand bg-brand text-white hover:bg-[#4b00a5];
+  @apply inline-flex items-center justify-center rounded-lg border border-violet-700 bg-gradient-to-r from-violet-600 to-violet-700 px-3 py-1.5 text-xs font-semibold text-white transition-all hover:from-violet-500 hover:to-violet-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
 }
 .btn-danger {
-  @apply inline-flex items-center justify-center rounded border px-3 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-red-600 bg-red-600 text-white hover:bg-red-700;
+  @apply inline-flex items-center justify-center rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-red-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
 }
 .btn-amber {
-  @apply inline-flex items-center justify-center rounded border px-3 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-amber-600 bg-amber-600 text-white hover:bg-amber-700;
+  @apply inline-flex items-center justify-center rounded-lg border border-amber-500 bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-amber-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
 }
 .btn-ghost {
-  @apply inline-flex items-center justify-center rounded border px-3 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-gray-300 bg-white text-gray-700 hover:bg-gray-50;
+  @apply inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
 }

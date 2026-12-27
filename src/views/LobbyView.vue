@@ -174,13 +174,13 @@ async function confirmLeaveLeague() {
     <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{{ error }}</p>
 
     <!-- 我的聯盟列表 -->
-    <section v-if="lg.entries.length" class="rounded border border-gray-300 bg-white p-4">
-      <h2 class="mb-2 text-sm font-bold">我的聯盟</h2>
-      <div class="divide-y divide-gray-100">
+    <section v-if="lg.entries.length" class="rounded-xl border border-slate-200/90 bg-white p-4">
+      <h2 class="mb-2.5 text-sm font-bold text-slate-800">我的聯盟</h2>
+      <div class="divide-y divide-slate-100">
         <div
           v-for="e in lg.entries"
           :key="e.team.id"
-          class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+          class="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-2.5 text-sm transition hover:bg-slate-50/70"
         >
           <div>
             <span class="font-semibold">{{ e.league.name }}</span>
