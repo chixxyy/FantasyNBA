@@ -32,6 +32,7 @@ interface TodoItem {
   teamId: string
   text: string
   to: string
+  settleKey?: string
 }
 
 function modeTag(mode?: string) {
@@ -53,6 +54,7 @@ let lastFetchedKey = ''
 
 const POS_KEY = 'fantasy_quickhub_pos_v1'
 const SEEN_KEY_PREFIX = 'fantasy_quickhub_seen_v1:'
+const SETTLE_SEEN_KEY_PREFIX = 'fantasy_quickhub_settled_v1:'
 const BTN = 48
 const EDGE = 12
 const dragging = ref(false)
@@ -159,17 +161,22 @@ const visible = computed(() => !!auth.user && !!lg.league && !!lg.team)
 const warnCount = computed(() => todos.value.filter((t) => t.level === 'warn').length)
 const todoSig = computed(() => todos.value.map((t) => `${t.teamId}:${t.level}:${t.text}`).join('|'))
 const seenSig = ref('')
+const settledSeen = ref<Set<string>>(new Set())
 
 function loadSeenSig() {
   const uid = auth.user?.id
   if (!uid) {
     seenSig.value = ''
+    settledSeen.value = new Set()
     return
   }
   try {
     seenSig.value = localStorage.getItem(SEEN_KEY_PREFIX + uid) ?? ''
+    const rawSettled = localStorage.getItem(SETTLE_SEEN_KEY_PREFIX + uid)
+    settledSeen.value = new Set(rawSettled ? (JSON.parse(rawSettled) as string[]) : [])
   } catch {
     seenSig.value = ''
+    settledSeen.value = new Set()
   }
 }
 
@@ -177,6 +184,17 @@ function markSeen() {
   seenSig.value = todoSig.value
   const uid = auth.user?.id
   if (!uid) return
+  const newSettled = todos.value.map((t) => t.settleKey).filter((k): k is string => !!k)
+  if (newSettled.length) {
+    const next = new Set(settledSeen.value)
+    newSettled.forEach((k) => next.add(k))
+    settledSeen.value = next
+    try {
+      localStorage.setItem(SETTLE_SEEN_KEY_PREFIX + uid, JSON.stringify([...next]))
+    } catch {
+      // ignore storage errors
+    }
+  }
   try {
     localStorage.setItem(SEEN_KEY_PREFIX + uid, seenSig.value)
   } catch {
@@ -239,14 +257,50 @@ async function refreshSummary(force = false) {
       playingTeams.add(g.away_team)
     }
 
-    // 2. Cross-league todos for all active (non-archived) entries
-    const activeEntries = lg.entries.filter((e) => !e.league.is_archived)
+    // 2. Cross-league todos for all entries (including one-time settlement notice)
     const entryTodosList = await Promise.all(
-      activeEntries.map(async (entry): Promise<TodoItem[]> => {
+      lg.entries.map(async (entry): Promise<TodoItem[]> => {
         const l = entry.league
         const tm = entry.team
         const list: TodoItem[] = []
         const base = { leagueName: l.name, modeLabel: modeTag(l.game_mode), teamId: tm.id }
+        const isSettled = l.is_archived || (l.draft_status === 'completed' && l.season_end < today)
+
+        if (isSettled) {
+          const settleKey = `${l.id}:${l.is_archived ? 'archived' : 'ended'}`
+          if (!settledSeen.value.has(settleKey)) {
+            list.push({
+              ...base,
+              level: 'info',
+              settleKey,
+              text: l.is_archived
+                ? '🏁 賽季已結算封存，點此查看最終戰績'
+                : '🏁 賽季已結束，前往查看最終戰績',
+              to: l.game_mode === 'pickem' ? '/pickem' : l.game_mode === 'salary_cap' ? '/standings' : '/standings',
+            })
+          }
+          // Still populate pickem summary if currently viewing this archived/ended league
+          if (l.game_mode === 'pickem' && l.id === league.id) {
+            const { data: pb } = await supabase.rpc('get_pickem_board', { p_league_id: l.id })
+            const st =
+              (pb as {
+                standings?: { team_id: string; week_wins: number; week_losses?: number; total_wins: number; total_losses?: number; picks?: unknown[] }[]
+              } | null)?.standings ?? []
+            const idx = st.findIndex((x) => x.team_id === tm.id)
+            const mine = idx >= 0 ? st[idx] : null
+            if (mine) {
+              pickemSummary.value = {
+                rank: idx + 1,
+                weekW: mine.week_wins ?? 0,
+                weekL: mine.week_losses ?? 0,
+                totalW: mine.total_wins ?? 0,
+                totalL: mine.total_losses ?? 0,
+                remaining: 0,
+              }
+            }
+          }
+          return list
+        }
 
         if (l.game_mode === 'pickem') {
           const { data: pb } = await supabase.rpc('get_pickem_board', { p_league_id: l.id })
