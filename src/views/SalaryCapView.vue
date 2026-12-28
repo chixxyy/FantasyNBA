@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import PlayerCell from '@/components/PlayerCell.vue'
 import { nowMs } from '@/lib/clock'
-import { addDays, nyToday } from '@/lib/dates'
+import { addDays, mondayOf, nyToday } from '@/lib/dates'
 import { errMsg } from '@/lib/errors'
 import { slotEligible } from '@/lib/roster'
 import { supabase } from '@/lib/supabase'
@@ -256,13 +256,15 @@ async function initRoster() {
 
 async function loadSwapsUsed() {
   if (!lg.league || !lg.team) return
+  const ws = mondayOf(nyToday(new Date(nowMs.value)))
+  const we = addDays(ws, 6)
   const { count } = await supabase
     .from('transactions')
     .select('id', { count: 'exact', head: true })
     .eq('team_id', lg.team.id)
     .eq('type', 'drop')
-    .gte('game_date', lg.league.season_start)
-    .lte('game_date', lg.league.season_end)
+    .gte('game_date', ws)
+    .lte('game_date', we)
   swapsUsed.value = count ?? 0
 }
 

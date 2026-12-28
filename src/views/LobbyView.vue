@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import { nyToday } from '@/lib/dates'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
 import { useAuthStore } from '@/stores/auth'
@@ -12,6 +13,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const lg = useLeagueStore()
 const roster = useRosterStore()
+const today = nyToday()
 
 // 建立聯盟
 const leagueName = ref('')
@@ -20,7 +22,7 @@ const gameMode = ref<'standard' | 'sprint' | 'salary_cap' | 'pickem'>('standard'
 const maxTeams = ref(2)
 const draftRounds = ref(12)
 const weeklyLimit = ref(7)
-const capWeeks = ref<1 | 2>(1)
+const capWeeks = ref<1 | 2 | 20>(1)
 
 function selectGameMode(mode: 'standard' | 'sprint' | 'salary_cap' | 'pickem') {
   gameMode.value = mode
@@ -222,19 +224,23 @@ async function confirmLeaveLeague() {
               :class="
                 e.league.is_archived
                   ? 'bg-gray-200 text-gray-700'
-                  : e.league.draft_status === 'completed'
-                    ? 'bg-green-100 text-green-800'
-                    : 'bg-amber-100 text-amber-800'
+                  : e.league.draft_status === 'completed' && e.league.season_end < today
+                    ? 'bg-slate-200 text-slate-700'
+                    : e.league.draft_status === 'completed'
+                      ? 'bg-green-100 text-green-800'
+                      : 'bg-amber-100 text-amber-800'
               "
             >
               {{
                 e.league.is_archived
-                  ? '已封存（唯讀）'
-                  : e.league.draft_status === 'completed'
-                    ? '賽季進行中'
-                    : e.league.draft_status === 'active'
-                      ? '選秀中'
-                      : '等待選秀'
+                  ? '已結算封存（唯讀）'
+                  : e.league.draft_status === 'completed' && e.league.season_end < today
+                    ? '賽季已結束（待封存）'
+                    : e.league.draft_status === 'completed'
+                      ? '賽季進行中'
+                      : e.league.draft_status === 'active'
+                        ? '選秀中'
+                        : '等待選秀'
               }}
             </span>
             <button class="btn-primary !py-1.5" @click="enterTeam(e.team.id, e.league.draft_status, e.league.game_mode)">
@@ -365,6 +371,7 @@ async function confirmLeaveLeague() {
               <select v-model.number="capWeeks" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
                 <option :value="1">1 週快閃</option>
                 <option :value="2">2 週（季後賽單輪）</option>
+                <option :value="20">20 週（完整例行賽）</option>
               </select>
             </div>
             <div v-if="gameMode === 'standard' || gameMode === 'sprint'">
