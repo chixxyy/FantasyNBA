@@ -47,7 +47,7 @@ router.beforeEach(async (to) => {
       if (lg.league.game_mode !== 'pickem' && to.name === 'pickem') {
         return { name: lg.league.game_mode === 'salary_cap' ? 'salary-cap' : 'team' }
       }
-      if (lg.league.game_mode === 'salary_cap' && (to.name === 'players' || to.name === 'trade')) {
+      if (lg.league.game_mode === 'salary_cap' && (to.name === 'team' || to.name === 'players' || to.name === 'trade')) {
         return { name: 'salary-cap' }
       }
       if (lg.league.game_mode !== 'salary_cap' && to.name === 'salary-cap') {
