@@ -407,30 +407,35 @@ async function saveLineup() {
 
 <template>
   <div class="space-y-3">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1.5 rounded border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold">
-          <span :class="sCount > 1 ? 'text-red-600' : 'text-amber-700'">S級 {{ sCount }}/1</span>
-          <span class="text-gray-300">|</span>
-          <span :class="aCount > aLimit ? 'text-red-600' : 'text-purple-700'">A級 {{ aCount }}/{{ aLimit }}</span>
-          <span class="text-gray-300">|</span>
-          <span :class="swapsRemaining === 0 ? 'text-red-600' : 'text-gray-700'">剩餘換人 {{ swapsRemaining }}/{{ swapLimit }}</span>
+    <div class="flex items-center justify-between gap-1.5 sm:gap-2">
+      <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        <div class="flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold sm:gap-1.5 sm:px-2.5 sm:text-[11px]">
+          <span :class="sCount > 1 ? 'text-red-600' : 'text-amber-700'">S<span class="hidden sm:inline">級</span> {{ sCount }}/1</span>
+          <span class="text-slate-300">|</span>
+          <span :class="aCount > aLimit ? 'text-red-600' : 'text-purple-700'">A<span class="hidden sm:inline">級</span> {{ aCount }}/{{ aLimit }}</span>
+          <span class="text-slate-300">|</span>
+          <span :class="swapsRemaining === 0 ? 'text-red-600' : 'text-slate-700'"><span class="hidden sm:inline">剩餘</span>換<span class="hidden sm:inline">人</span> {{ swapsRemaining }}/{{ swapLimit }}</span>
         </div>
         <div
-          class="rounded border px-3 py-1.5 text-xs font-bold tabular-nums"
+          class="min-w-0 truncate rounded-lg border px-2 py-1.5 text-[11px] font-bold tabular-nums sm:px-3 sm:text-xs"
           :class="remaining < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-emerald-300 bg-emerald-50 text-emerald-800'"
         >
-          剩餘預算：${{ remaining }} / ${{ cap }}
+          <span class="sm:hidden">剩餘 ${{ remaining }}/${{ cap }}</span>
+          <span class="hidden sm:inline">剩餘預算：${{ remaining }} / ${{ cap }}</span>
         </div>
       </div>
       <button
         v-if="!lg.league?.is_archived"
         type="button"
-        class="btn-primary !py-1.5 ml-auto"
+        class="btn-primary shrink-0 !px-2.5 !py-1.5 sm:!px-3"
         :disabled="saving || remaining < 0 || tierError"
         @click="saveLineup"
       >
-        {{ saving ? '儲存中...' : '儲存陣容' }}
+        <template v-if="saving">儲存中...</template>
+        <template v-else>
+          <span class="sm:hidden">儲存</span>
+          <span class="hidden sm:inline">儲存陣容</span>
+        </template>
       </button>
     </div>
 
