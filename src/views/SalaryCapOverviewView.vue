@@ -261,8 +261,14 @@ onMounted(load)
                   {{ m.delta > 0 ? `+${m.delta}` : m.delta }}
                 </td>
                 <td class="text-[11px]">
-                  <span v-if="m.owner_team_name" class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">
-                    {{ m.owner_team_name }}
+                  <span
+                    v-if="m.owner_team_name"
+                    class="rounded px-1.5 py-0.5"
+                    :class="m.owner_team_id === lg.team?.id ? 'bg-purple-100 font-semibold text-brand' : 'bg-slate-100 text-slate-600'"
+                    :title="m.owner_team_name"
+                  >
+                    <span class="sm:hidden">{{ m.owner_team_id === lg.team?.id ? '我方' : '已簽' }}</span>
+                    <span class="hidden sm:inline">{{ m.owner_team_name }}</span>
                   </span>
                   <span
                     v-else
