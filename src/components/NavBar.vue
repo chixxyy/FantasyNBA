@@ -42,6 +42,7 @@ const links = computed(() => {
   if (league.league.game_mode === 'salary_cap') {
     return [
       { to: '/salary-cap', label: '組隊', full: '薪資組隊', icon: '💰' },
+      { to: '/cap-overview', label: '總覽', full: '聯盟總覽', icon: '📊' },
       { to: '/matchup', label: '對戰', full: '本週對戰', icon: '⚔️' },
       { to: '/standings', label: '戰績', full: '戰績榜', icon: '🏆' },
       { to: '/lobby', label: '大廳', full: '聯盟大廳', icon: '🏟️' },
@@ -69,7 +70,7 @@ function onSwitch(e: Event) {
   } else if (lg.game_mode === 'salary_cap') {
     if (['/team', '/players', '/trade', '/draft', '/pickem'].includes(target)) target = '/salary-cap'
   } else {
-    if (['/salary-cap', '/draft', '/pickem'].includes(target)) target = '/team'
+    if (['/salary-cap', '/cap-overview', '/draft', '/pickem'].includes(target)) target = '/team'
   }
   window.location.assign(target)
 }

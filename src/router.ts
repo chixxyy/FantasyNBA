@@ -10,6 +10,7 @@ export const router = createRouter({
     { path: '/lobby', name: 'lobby', component: () => import('@/views/LobbyView.vue') },
     { path: '/draft', name: 'draft', component: () => import('@/views/DraftView.vue') },
     { path: '/salary-cap', name: 'salary-cap', component: () => import('@/views/SalaryCapView.vue') },
+    { path: '/cap-overview', name: 'cap-overview', component: () => import('@/views/SalaryCapOverviewView.vue') },
     { path: '/pickem', name: 'pickem', component: () => import('@/views/PickemView.vue') },
     { path: '/team', name: 'team', component: () => import('@/views/MyTeamView.vue') },
     { path: '/matchup', name: 'matchup', component: () => import('@/views/MatchupView.vue') },
@@ -50,7 +51,7 @@ router.beforeEach(async (to) => {
       if (lg.league.game_mode === 'salary_cap' && (to.name === 'team' || to.name === 'players' || to.name === 'trade')) {
         return { name: 'salary-cap' }
       }
-      if (lg.league.game_mode !== 'salary_cap' && to.name === 'salary-cap') {
+      if (lg.league.game_mode !== 'salary_cap' && (to.name === 'salary-cap' || to.name === 'cap-overview')) {
         return { name: 'team' }
       }
     }
